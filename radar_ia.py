@@ -1,0 +1,131 @@
+"""Piloto manual DOU + PNCP. Envia análises ao Telegram, nunca aos logs públicos."""
+import argparse
+import datetime as dt
+import math
+import os
+import sys
+
+import requests
+
+import analise_ia
+import dou
+import pncp
+from notificar_fiscalizagov import TERMOS_PADRAO, ALERTA_PADRAO
+
+LIMITE = 5
+DOU_CAMPOS = ["Data", "Seção", "Órgão", "Tipo", "Título", "Ementa/Resumo", "Link", "Score", "Motivos"]
+PNCP_CAMPOS = ["Data", "Órgão", "Unidade", "UF", "Tipo", "Modalidade", "Categoria", "Objeto",
+               "Valor", "Valor inicial", "Valor acumulado", "Valor estimado", "Valor homologado",
+               "Amparo legal", "Situação", "Processo", "Nº PNCP", "Link", "Score", "Pontos de atenção"]
+
+def registro(row, fonte, campos):
+    out = {"fonte": fonte}
+    for campo in campos:
+        v = row.get(campo)
+        if v is None:
+            continue
+        if isinstance(v, (int, float)):
+            if math.isfinite(v):
+                out[campo] = v
+        else:
+            out[campo] = str(v)[:2200 if campo in ("Objeto", "Ementa/Resumo") else 300]
+    return out
+
+def selecionar(grupos, limite=LIMITE):
+    # Intercala fontes; deduplica pelo identificador/link; limita 5 chamadas por execução.
+    limite = min(LIMITE, max(0, limite))
+    listas = [iter(g) for g in grupos]
+    vistos, saida = set(), []
+    while listas and len(saida) < limite:
+        proximas = []
+        for it in listas:
+            if len(saida) >= limite:
+                break
+            for item in it:
+                chave = (item.get("Nº PNCP") or item.get("Link") or "").strip()
+                if chave and chave not in vistos:
+                    vistos.add(chave)
+                    saida.append(item)
+                    proximas.append(it)
+                    break
+        listas = proximas
+    return saida
+
+def coletar(data):
+    grupos, falhas = [], []
+    fontes = [
+        ("DOU", lambda: dou.coletar_dou(data, dou.SECOES_DISPONIVEIS),
+         lambda d: dou.top_diverso(dou.rankear(dou.filtrar(d, TERMOS_PADRAO), ALERTA_PADRAO), 10, 2), DOU_CAMPOS),
+        ("PNCP contratos", lambda: pncp.coletar_contratos(data),
+         pncp.avaliar_contratos, PNCP_CAMPOS),
+        ("PNCP contratações diretas", lambda: pncp.coletar_dispensas(data),
+         pncp.avaliar_dispensas, PNCP_CAMPOS),
+    ]
+    for nome, coleta, avaliar, campos in fontes:
+        try:
+            df, erros = coleta()
+            if erros:
+                falhas.append(nome + ": coleta parcial/indisponível")
+            if df.empty:
+                continue
+            classificados = avaliar(df)
+            classificados = classificados[classificados["Score"] >= 35].head(10)
+            grupos.append([registro(r, nome, campos) for _, r in classificados.iterrows()])
+        except Exception:
+            falhas.append(nome + ": coleta/classificação falhou")
+    return selecionar(grupos), falhas
+
+def enviar(texto, token, chat):
+    # Texto simples para impedir HTML/Markdown injetado. Sem log de resposta.
+    try:
+        r = requests.post("https://api.telegram.org/bot" + token + "/sendMessage",
+                          json={"chat_id": chat, "text": texto[:3900],
+                                "disable_web_page_preview": True}, timeout=20)
+        if r.status_code != 200 or not r.json().get("ok"):
+            raise RuntimeError("Falha no envio Telegram")
+    except (requests.RequestException, ValueError):
+        raise RuntimeError("Falha no envio Telegram") from None
+
+def executar(data):
+    token, chat = os.getenv("TELEGRAM_BOT_TOKEN"), os.getenv("TELEGRAM_CHAT_ID")
+    if not token or not chat:
+        raise RuntimeError("Secrets Telegram ausentes")
+    if not os.getenv("OPENAI_API_KEY"):
+        raise analise_ia.ErroIA("OPENAI_API_KEY ausente")
+    achados, falhas = coletar(data)
+    enviar(f"FiscalizaGov IA — piloto {data:%d/%m/%Y}\n"
+           f"{len(achados)} registros selecionados. "
+           + ("Cobertura parcial: " + "; ".join(falhas) if falhas else "Fontes consultadas sem erro reportado.")
+           + "\nSeleção por regras; não é auditoria integral.", token, chat)
+    total_in = total_out = 0
+    for item in achados:
+        texto, uso = analise_ia.analisar(item)
+        total_in += uso["input_tokens"]
+        total_out += uso["output_tokens"]
+        enviar("FiscalizaGov — análise preliminar (revisão obrigatória)\n"
+               + item["fonte"] + "\n" + item.get("Link", "") + "\n\n" + texto,
+               token, chat)
+    print(f"Chamadas: {len(achados)}; tokens entrada: {total_in}; saída: {total_out}")
+    return 1 if falhas else 0
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--teste", action="store_true")
+    p.add_argument("--data", default="")
+    args = p.parse_args()
+    try:
+        if args.teste:
+            uso = analise_ia.testar_conexao()
+            print(f"Conexão OpenAI OK. Tokens: {uso}")
+            return 0
+        data = dt.date.fromisoformat(args.data) if args.data else dou.hoje_brasilia() - dt.timedelta(days=1)
+        if data > dou.hoje_brasilia():
+            raise ValueError("Data futura")
+        return executar(data)
+    except (analise_ia.ErroIA, RuntimeError, ValueError) as e:
+        # Não imprimir conteúdo de dados nem detalhes de exceções externas.
+        print("Falha controlada: " + (str(e) if isinstance(e, analise_ia.ErroIA) else type(e).__name__), file=sys.stderr)
+        return 1
+
+if __name__ == "__main__":
+    sys.exit(main())

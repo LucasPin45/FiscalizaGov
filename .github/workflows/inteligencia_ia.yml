@@ -1,0 +1,49 @@
+name: FiscalizaGov - Piloto OpenAI
+
+on:
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: "Teste de conexão (1 chamada) ou radar (até 5 análises no Telegram)"
+        type: choice
+        options:
+          - teste
+          - radar
+        default: teste
+      data:
+        description: "Data dos registros (AAAA-MM-DD; vazio = ontem em Brasília)"
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fiscalizagov-ia
+  cancel-in-progress: false
+
+jobs:
+  piloto:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Testes sem API
+        run: python -m unittest discover -s tests -v
+      - name: Testar ou executar radar
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          MODO: ${{ inputs.modo }}
+          DATA: ${{ inputs.data }}
+        run: |
+          if [ "$MODO" = "radar" ]; then
+            python radar_ia.py --data "$DATA"
+          else
+            python radar_ia.py --teste
+          fi
