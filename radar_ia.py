@@ -51,14 +51,15 @@ def selecionar(grupos, limite=LIMITE):
         listas = proximas
     return saida
 
-def coletar(data):
+def coletar(data, data_pncp=None):
+    data_pncp = data_pncp or data
     grupos, falhas = [], []
     fontes = [
         ("DOU", lambda: dou.coletar_dou(data, dou.SECOES_DISPONIVEIS),
          lambda d: dou.top_diverso(dou.rankear(dou.filtrar(d, TERMOS_PADRAO), ALERTA_PADRAO), 10, 2), DOU_CAMPOS),
-        ("PNCP contratos", lambda: pncp.coletar_contratos(data),
+        ("PNCP contratos", lambda: pncp.coletar_contratos(data_pncp),
          pncp.avaliar_contratos, PNCP_CAMPOS),
-        ("PNCP contratações diretas", lambda: pncp.coletar_dispensas(data),
+        ("PNCP contratações diretas", lambda: pncp.coletar_dispensas(data_pncp),
          pncp.avaliar_dispensas, PNCP_CAMPOS),
     ]
     for nome, coleta, avaliar, campos in fontes:
@@ -86,14 +87,15 @@ def enviar(texto, token, chat):
     except (requests.RequestException, ValueError):
         raise RuntimeError("Falha no envio Telegram") from None
 
-def executar(data):
+def executar(data, data_pncp=None):
+    data_pncp = data_pncp or data
     token, chat = os.getenv("TELEGRAM_BOT_TOKEN"), os.getenv("TELEGRAM_CHAT_ID")
     if not token or not chat:
         raise RuntimeError("Secrets Telegram ausentes")
     if not os.getenv("OPENAI_API_KEY"):
         raise analise_ia.ErroIA("OPENAI_API_KEY ausente")
-    achados, falhas = coletar(data)
-    enviar(f"FiscalizaGov IA — piloto {data:%d/%m/%Y}\n"
+    achados, falhas = coletar(data, data_pncp)
+    enviar(f"FiscalizaGov IA — DOU {data:%d/%m/%Y} / PNCP {data_pncp:%d/%m/%Y}\n"
            f"{len(achados)} registros selecionados. "
            + ("Cobertura parcial: " + "; ".join(falhas) if falhas else "Fontes consultadas sem erro reportado.")
            + "\nSeleção por regras; não é auditoria integral.", token, chat)
@@ -118,10 +120,11 @@ def main():
             uso = analise_ia.testar_conexao()
             print(f"Conexão OpenAI OK. Tokens: {uso}")
             return 0
-        data = dt.date.fromisoformat(args.data) if args.data else dou.hoje_brasilia() - dt.timedelta(days=1)
+        data = dt.date.fromisoformat(args.data) if args.data else dou.hoje_brasilia()
+        data_pncp = data if args.data else pncp.ultimo_dia_util(data)
         if data > dou.hoje_brasilia():
             raise ValueError("Data futura")
-        return executar(data)
+        return executar(data, data_pncp)
     except (analise_ia.ErroIA, RuntimeError, ValueError) as e:
         # Não imprimir conteúdo de dados nem detalhes de exceções externas.
         print("Falha controlada: " + (str(e) if isinstance(e, analise_ia.ErroIA) else type(e).__name__), file=sys.stderr)

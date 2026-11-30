@@ -1,6 +1,12 @@
 name: FiscalizaGov - Piloto OpenAI
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/inteligencia_ia.yml'
+  schedule:
+    - cron: '0 11 * * *'
   workflow_dispatch:
     inputs:
       modo:
@@ -11,7 +17,7 @@ on:
           - radar
         default: teste
       data:
-        description: "Data dos registros (AAAA-MM-DD; vazio = ontem em Brasília)"
+        description: "Data dos registros (AAAA-MM-DD; vazio = DOU hoje e PNCP último dia útil)"
         required: false
 
 permissions:
@@ -40,9 +46,12 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           MODO: ${{ inputs.modo }}
+          EVENTO: ${{ github.event_name }}
           DATA: ${{ inputs.data }}
         run: |
-          if [ "$MODO" = "radar" ]; then
+          if [ "$EVENTO" = "push" ]; then
+            python radar_ia.py --teste && python radar_ia.py
+          elif [ "$EVENTO" = "schedule" ] || [ "$MODO" = "radar" ]; then
             python radar_ia.py --data "$DATA"
           else
             python radar_ia.py --teste
