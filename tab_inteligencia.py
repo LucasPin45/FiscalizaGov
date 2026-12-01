@@ -44,16 +44,16 @@ def render(dou_rank, dou_erros, dou_datas):
                     falhas.append(nome + ": falha de coleta")
         st.session_state[PREFIX+"pncp"] = (data, grupos, falhas)
     st.markdown("#### TCU e CGU — relatórios e julgados")
-    st.caption("A API do TCU informa a data da sessão. O índice CGU é mensal; não substitui a leitura do e-Aud.")
+    st.caption("O CSV oficial do TCU é a rota preferencial e informa a data da sessão. O índice CGU é mensal; não substitui a leitura do e-Aud.")
     dias = st.selectbox("Janela de consulta de controle", [7, 30, 90], index=1, key=PREFIX+"controle_dias")
     hoje = dou.hoje_brasilia()
     if st.button("Consultar TCU e CGU", key=PREFIX+"controle"):
         with st.spinner("Consultando fontes oficiais..."):
-            t, et, ct = controle.coletar_tcu(hoje-dt.timedelta(days=dias-1), hoje)
+            t, et, ct = controle.coletar_tcu_preferencial(hoje-dt.timedelta(days=dias-1), hoje)
             c, ec, cc = controle.coletar_cgu(hoje-dt.timedelta(days=dias-1), hoje)
         st.session_state[PREFIX+"controle_cache"] = (hoje, dias, t+c, et+ec, [ct,cc])
     st.link_button("Baixar arquivos oficiais de acórdãos TCU", controle.TCU_CATALOGO)
-    st.caption("Se a API estiver limitada, importe o CSV anual oficial. A consulta é local ao servidor da aplicação e não usa IA.")
+    st.caption("A consulta baixa o CSV oficial; a importação manual também está disponível. A consulta é local ao servidor da aplicação e não usa IA.")
     csv_tcu = st.file_uploader("CSV oficial TCU (limite do servidor Streamlit)", type=["csv"], key=PREFIX+"tcu_csv")
     if csv_tcu and st.button("Ler acórdãos do CSV", key=PREFIX+"ler_tcu_csv"):
         import io
@@ -99,7 +99,9 @@ def render(dou_rank, dou_erros, dou_datas):
         return
     fontes = sorted({x["fonte"] for x in mapa.values()})
     fontes_sel = st.multiselect("Fontes", fontes, default=fontes, key=PREFIX+"fontes")
-    ids = [k for k,x in mapa.items() if x["fonte"] in fontes_sel]
+    busca = st.text_input("Filtrar por órgão, assunto, processo ou UF", key=PREFIX+"busca")
+    termos = [controle.normalizar(t) for t in busca.split() if controle.normalizar(t)]
+    ids = [k for k,x in mapa.items() if x["fonte"] in fontes_sel and all(t in controle.normalizar(" ".join(str(v) for v in x.values())) for t in termos)]
     if not ids:
         return
     st.metric("Registros disponíveis para revisão", len(ids))

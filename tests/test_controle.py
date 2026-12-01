@@ -58,3 +58,22 @@ class TestControle(unittest.TestCase):
         self.assertEqual(itens[0]["Recursos (campo da base)"],"Recurso informado")
         self.assertIn("2 registros",cobertura)
         self.assertIn("/123/2026/",itens[0]["Link"])
+
+    def test_preferencial_csv(self):
+        from unittest.mock import patch
+        item={"ID controle":"a","Data":"01/12/2026","Score":2}
+        with patch("controle.coletar_tcu_csv",return_value=([item],"CSV ok")) as csv_fn, patch("controle.coletar_tcu") as api:
+            rows,erros,cobertura=controle.coletar_tcu_preferencial(D,D)
+            self.assertEqual(rows,[item])
+            self.assertFalse(erros)
+            self.assertIn("CSV ok",cobertura)
+            api.assert_not_called()
+
+    def test_preferencial_fallback(self):
+        from unittest.mock import patch
+        with patch("controle.coletar_tcu_csv",side_effect=controle.ErroControle("HTTP 503")), patch("controle.coletar_tcu",return_value=([],["HTTP 429"],"API parcial")) as api:
+            rows,erros,cobertura=controle.coletar_tcu_preferencial(D,D)
+            self.assertEqual(rows,[])
+            self.assertEqual(len(erros),2)
+            self.assertIn("API parcial",cobertura)
+            api.assert_called_once()

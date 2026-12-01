@@ -204,6 +204,27 @@ def coletar_tcu_csv(inicio, fim, session=None):
         raise ErroControle("Falha de rede CSV TCU") from None
 
 
+
+def coletar_tcu_preferencial(inicio, fim, session=None):
+    """CSV validado primeiro; API limitada só se houver falha no arquivo anual."""
+    if inicio > fim or (fim - inicio).days > 366:
+        raise ErroControle("Janela de consulta TCU inválida")
+    itens, avisos, cobertura = [], [], []
+    for ano in range(inicio.year, fim.year + 1):
+        a, b = max(inicio, dt.date(ano,1,1)), min(fim, dt.date(ano,12,31))
+        try:
+            rows, info = coletar_tcu_csv(a,b,session=session)
+        except ErroControle as e:
+            avisos.append(f"TCU CSV {ano}: {e}; tentando API limitada")
+            rows, erros, info = coletar_tcu(a,b,session=session,paginas=1)
+            avisos.extend(erros)
+        itens.extend(rows)
+        cobertura.append(info)
+    itens = list({x["ID controle"]: x for x in itens}.values())
+    itens.sort(key=lambda x:(x.get("Score",0), data(x["Data"]) or dt.date.min), reverse=True)
+    return itens[:250], avisos, " | ".join(cobertura) + " Limite combinado: 250 registros."
+
+
 def ler_cgu(raw, inicio, fim):
     if len(raw) > MAX_CSV:
         raise ErroControle("CSV acima do limite")
@@ -256,7 +277,7 @@ def ler_cgu(raw, inicio, fim):
 def coletar_cgu(inicio, fim, session=None):
     try:
         itens, ultima, n = ler_cgu(baixar(CGU_CSV, MAX_CSV, session), inicio, fim)
-        return itens, [], f"CGU: índice mensal ({n} linhas); publicação mais recente no arquivo: {ultima:%d/%m/%Y}. Não é uma fonte em tempo real."
+        return itens, [], f"CGU: índice mensal ({n} linhas); publicação mais recente no arquivo: {ultima:%d/%m/%Y}. Não é uma fonte em tempo real." + (" A janela solicitada está após a última publicação do arquivo; não permite concluir ausência de novos relatórios." if ultima < inicio else "")
     except ErroControle as e:
         return [], ["CGU: " + str(e)], "CGU: índice não validado."
 

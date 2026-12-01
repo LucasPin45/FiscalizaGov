@@ -7,3 +7,5 @@
 - Diagnóstico de conectividade sem IA: python controle.py. Não imprime documentos nem credenciais.
 
 Alternativa TCU: CSV anual oficial, importação manual na Central e diagnóstico de download separado. A API 429 não é repetida na mesma consulta. CSV pode exceder o limite de upload do Streamlit. A rotina de diagnóstico lê o arquivo sem gravar documentos no GitHub. A CGU exibe o ID da tarefa e o portal e-Aud, sem presumir um link direto. Não há acompanhamento automático de cumprimento de decisões nesta versão.
+
+Rota preferencial de produção: CSV oficial anual, com API de no máximo uma página apenas se o CSV falhar. Janela de 14 dias de sessões no radar, para reduzir lacunas causadas pelo calendário de julgamento; não equivale a publicações das últimas 24 horas e pode repetir alertas. A CGU continua mensal e indica quando a janela ultrapassa a última data do arquivo. O filtro da Central permite localizar órgão, assunto, processo e UF. O Word conserva identificadores de controle. O limite de cinco registros e cinco chamadas permanece. Nenhuma minuta fica no repositório.

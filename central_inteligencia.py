@@ -36,7 +36,7 @@ def docx_minuta(item, texto):
     estilo.font.size = Pt(11)
     doc.add_heading("FiscalizaGov — análise e minuta preliminar", 0)
     doc.add_paragraph("Material de trabalho. Não protocolar sem revisão humana, conferência de competência, fatos e legislação vigente.")
-    for k in ("fonte", "Data", "Órgão", "Título", "Objeto", "Nº PNCP", "ID matéria", "Edição", "Página", "Link"):
+    for k in ("fonte", "Data", "Órgão", "Título", "Objeto", "Nº PNCP", "ID matéria", "ID controle", "Número", "Ano", "Colegiado", "Processo", "Relator", "Situação", "Tipo de data", "Tipo de evidência", "Edição", "Página", "Link"):
         if item.get(k):
             doc.add_paragraph(f"{k}: {item[k]}")
     doc.add_heading("Análise e proposta de instrumento", level=1)

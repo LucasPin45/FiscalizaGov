@@ -97,19 +97,22 @@ def executar(data, data_pncp=None):
     if not token or not chat:
         raise RuntimeError("Secrets Telegram ausentes")
     achados, falhas = coletar(data, data_pncp)
-    tcu, erros_tcu, cobertura_tcu = controle.coletar_tcu(data - dt.timedelta(days=1), data)
+    tcu, erros_tcu, cobertura_tcu = controle.coletar_tcu_preferencial(data - dt.timedelta(days=13), data)
+    cobertura_tcu += " Janela de sessões: 14 dias; um julgado pode reaparecer."
     cgu, erros_cgu, cobertura_cgu = controle.coletar_cgu(data - dt.timedelta(days=1), data)
     falhas.extend(erros_tcu + erros_cgu)
     print(cobertura_tcu)
     print(cobertura_cgu)
     # CGU é índice mensal: jamais inferir irregularidade a partir do título.
     # TCU tem sumário oficial, mas ainda não é leitura do inteiro teor.
+    # Só casos com texto e sinal temático positivo entram na triagem TCU; títulos CGU ficam em aviso separado.
+    tcu = [x for x in tcu if x.get("Score",0) > 0 or (x.get("Sumário") and not x.get("Decisão (trecho)"))]
     achados = selecionar([tcu[:2], cgu[:2], achados])
     enviar(f"FiscalizaGov IA — DOU {data:%d/%m/%Y} / PNCP {data_pncp:%d/%m/%Y}\n"
            f"{len(achados)} registros selecionados. "
            + ("Cobertura parcial: " + "; ".join(falhas) if falhas else "Fontes consultadas sem erro reportado.")
            + "\n" + cobertura_tcu + "\n" + cobertura_cgu
-           + "\nSeleção limitada; decisões e relatórios devem ser verificados.", token, chat)
+           + "\nSeleção limitada; decisões e relatórios devem ser verificados. Confira competência federal.", token, chat)
     total_in = total_out = chamadas = 0
     ia_indisponivel = False
     for item in achados:
