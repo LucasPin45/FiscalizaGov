@@ -52,10 +52,30 @@ def render(dou_rank, dou_erros, dou_datas):
             t, et, ct = controle.coletar_tcu(hoje-dt.timedelta(days=dias-1), hoje)
             c, ec, cc = controle.coletar_cgu(hoje-dt.timedelta(days=dias-1), hoje)
         st.session_state[PREFIX+"controle_cache"] = (hoje, dias, t+c, et+ec, [ct,cc])
+    st.link_button("Baixar arquivos oficiais de acórdãos TCU", controle.TCU_CATALOGO)
+    st.caption("Se a API estiver limitada, importe o CSV anual oficial. A consulta é local ao servidor da aplicação e não usa IA.")
+    csv_tcu = st.file_uploader("CSV oficial TCU (limite do servidor Streamlit)", type=["csv"], key=PREFIX+"tcu_csv")
+    if csv_tcu and st.button("Ler acórdãos do CSV", key=PREFIX+"ler_tcu_csv"):
+        import io
+        try:
+            csv_tcu.seek(0)
+            stream = io.TextIOWrapper(csv_tcu, encoding="utf-8-sig", newline="")
+            try:
+                acs, cobertura = controle.ler_tcu_csv(stream, hoje-dt.timedelta(days=dias-1), hoje)
+            finally:
+                stream.detach()
+            st.session_state[PREFIX+"tcu_csv_result"] = (hoje, dias, acs, cobertura)
+        except (controle.ErroControle, UnicodeError) as e:
+            st.warning(str(e))
     registros = []
+    csv_res = st.session_state.get(PREFIX+"tcu_csv_result")
+    if csv_res and csv_res[:2] == (hoje,dias):
+        registros.extend(csv_res[2])
+        st.caption(csv_res[3])
     ctl = st.session_state.get(PREFIX+"controle_cache")
     if ctl and ctl[:2] == (hoje, dias):
-        registros.extend(ctl[2])
+        ids_csv = {x.get("ID controle") for x in registros if x["fonte"] == "TCU"}
+        registros.extend(x for x in ctl[2] if x["fonte"] != "TCU" or x.get("ID controle") not in ids_csv)
         for mensagem in ctl[4]:
             st.caption(mensagem)
         if ctl[3]:
@@ -89,6 +109,8 @@ def render(dou_rank, dou_erros, dou_datas):
     escolhido = st.selectbox("Escolha um registro", ids, format_func=rotulo, key=PREFIX+"registro")
     item = dict(mapa[escolhido])
     if item["fonte"] in ("TCU", "CGU"):
+        if item["fonte"] == "CGU":
+            st.caption("Pesquise o ID da tarefa no e-Aud para abrir o relatório; o índice não fornece URL individual verificada.")
         st.caption("Sumários e metadados não equivalem ao inteiro teor. Abra o documento oficial e selecione as páginas relevantes.")
         if core.link_valido(item.get("PDF oficial")):
             st.link_button("Abrir PDF oficial do TCU", item["PDF oficial"])

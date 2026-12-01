@@ -2,9 +2,11 @@
 import csv
 import datetime as dt
 import io
+import tempfile
+import time
 import re
 import unicodedata
-from urllib.parse import urlparse
+from urllib.parse import urlparse, quote
 
 import requests
 
@@ -14,6 +16,9 @@ TCU_PORTAL = "https://pesquisa.apps.tcu.gov.br/"
 CGU_PORTAL = "https://eaud.cgu.gov.br/relatorios"
 MAX_CSV = 30 * 1024 * 1024
 MAX_PDF = 15 * 1024 * 1024
+TCU_CSV = 'https://sites.tcu.gov.br/dados-abertos/jurisprudencia/arquivos/acordao-completo/acordao-completo-{ano}.csv'
+MAX_TCU_CSV = 650 * 1024 * 1024
+TCU_CATALOGO = 'https://sites.tcu.gov.br/dados-abertos/jurisprudencia/'
 
 
 class ErroControle(RuntimeError):
@@ -96,6 +101,8 @@ def coletar_tcu(inicio, fim, session=None, paginas=5, quantidade=100):
         try:
             r = sess.get(TCU_API, params={"inicio": pagina * quantidade, "quantidade": quantidade},
                          timeout=(10, 40), headers={"Accept": "application/json"})
+            if r.status_code == 429:
+                raise ErroControle("HTTP 429: limite de acesso; respeitado, sem novas tentativas nesta consulta")
             if r.status_code != 200:
                 raise ErroControle(f"HTTP {r.status_code}")
             rows = r.json()
@@ -118,6 +125,83 @@ def coletar_tcu(inicio, fim, session=None, paginas=5, quantidade=100):
             break
     itens.sort(key=lambda x: data(x["Data"]) or dt.date.min, reverse=True)
     return itens, avisos, f"TCU: {examinados} registros examinados por índice; ordenação/ cobertura temporal integral não garantidas. Data da sessão, não da publicação."
+
+
+
+def ler_tcu_csv(f, inicio, fim, limite=250):
+    """Leitura incremental de CSV oficial; conserva o dispositivo separado do relatório."""
+    csv.field_size_limit(16 * 1024 * 1024)
+    try:
+        reader = csv.DictReader(f, delimiter="|")
+        cab = {normalizar(k): k for k in (reader.fieldnames or [])}
+        exigidos = ("key", "numacordao", "anoacordao", "colegiado", "datasessao", "decisao", "situacao")
+        if not all(k in cab for k in exigidos):
+            raise ErroControle("Cabeçalho CSV TCU não reconhecido")
+        saida, n, candidatos = [], 0, 0
+        for row in reader:
+            n += 1
+            def v(k):
+                return texto(row.get(cab.get(k, "")))
+            dia = data(v("datasessao"))
+            if not dia or not inicio <= dia <= fim:
+                continue
+            if normalizar(v("situacao")) != "oficializado":
+                continue
+            if not v("key"):
+                continue
+            candidatos += 1
+            decisao = v("decisao")
+            acordao = v("acordao")
+            trecho = decisao or acordao
+            item = {"fonte":"TCU", "ID controle":v("key"), "Título":v("titulo") or f"Acórdão {v('numacordao')}/{v('anoacordao')} — {v('colegiado')}",
+                    "Data":dia.strftime("%d/%m/%Y"), "Tipo de data":"Sessão; publicação não informada",
+                    "Número":v("numacordao"), "Ano":v("anoacordao"), "Colegiado":v("colegiado"),
+                    "Relator":v("relator"), "Situação":v("situacao"), "Processo":v("proc"), "Órgão":v("entidade")[:300],
+                    "Tipo":v("tipoprocesso"), "Sumário":v("sumario")[:900],
+                    "Decisão (trecho)" : trecho[:2400], "Recursos (campo da base)":v("recursos")[:350],
+                    "Acórdãos relacionados":v("acordaosrelacionados")[:250],
+                    "Link":TCU_CATALOGO, "Tipo de evidência":"Trecho do dispositivo ou acórdão do CSV oficial; conferir inteiro teor e recursos" if trecho else "Somente metadados",
+                    "Score":0}
+            if re.fullmatch(r"\d+", item["Número"]) and re.fullmatch(r"\d{4}", item["Ano"]) and item["Colegiado"]:
+                item["Link"] = "https://pesquisa.apps.tcu.gov.br/doc/acordao-completo/" + item["Número"] + "/" + item["Ano"] + "/" + quote(item["Colegiado"], safe="")
+            # Prioriza relevância documental, não culpabilidade. Não examina nomes de pessoas.
+            base = (v("sumario") + " " + trecho).lower()
+            item["Score"] = sum(1 for t in ("determinar", "ressarcimento", "sobrepreço", "superfaturamento", "cautelar", "irregularidade", "monitoramento", "santa catarina") if t in base)
+            saida.append(item)
+            if len(saida) > limite * 2:
+                saida.sort(key=lambda x:(x["Score"], data(x["Data"])), reverse=True)
+                del saida[limite:]
+        if not n:
+            raise ErroControle("CSV TCU sem registros")
+        saida.sort(key=lambda x:(x["Score"], data(x["Data"])), reverse=True)
+        return saida[:limite], f"TCU CSV: {n} registros lidos; {candidatos} oficializados na janela; até {limite} exibidos. Data da sessão."
+    except (csv.Error, UnicodeError) as e:
+        raise ErroControle("CSV TCU inválido ou incompleto") from None
+
+
+def coletar_tcu_csv(inicio, fim, session=None):
+    """Alternativa sob demanda: um ano por arquivo, sem novas chamadas à API limitada."""
+    if inicio.year != fim.year:
+        raise ErroControle("Selecione datas de um único ano para o CSV TCU")
+    sess = session or requests
+    url = TCU_CSV.format(ano=fim.year)
+    try:
+        with tempfile.TemporaryFile() as tmp:
+            tamanho = 0
+            comeco = time.monotonic()
+            with sess.get(url, stream=True, timeout=(10, 45), allow_redirects=False) as r:
+                if r.status_code != 200:
+                    raise ErroControle(f"CSV TCU HTTP {r.status_code}")
+                for chunk in r.iter_content(1024 * 1024):
+                    tamanho += len(chunk)
+                    if tamanho > MAX_TCU_CSV or time.monotonic() - comeco > 240:
+                        raise ErroControle("CSV TCU excedeu limite de tamanho ou tempo")
+                    tmp.write(chunk)
+            tmp.seek(0)
+            with io.TextIOWrapper(tmp, encoding="utf-8-sig", newline="") as f:
+                return ler_tcu_csv(f, inicio, fim)
+    except requests.RequestException:
+        raise ErroControle("Falha de rede CSV TCU") from None
 
 
 def ler_cgu(raw, inicio, fim):
@@ -157,7 +241,7 @@ def ler_cgu(raw, inicio, fim):
             vistos.add(id_)
             item = {"fonte": "CGU", "ID controle": id_, "Título": texto(row.get(titulo)),
                     "Data": dia.strftime("%d/%m/%Y"), "Tipo de data": "Publicação no índice",
-                    "Link": "https://eaud.cgu.gov.br/relatorio/" + id_,
+                    "Link": CGU_PORTAL,
                     "Tipo de evidência": "Somente metadados; relatório integral ainda não lido", "Score": 0}
             item.update({k: texto(row.get(v)) for k,v in cols.items() if v})
             itens.append(item)
@@ -192,7 +276,7 @@ def extrair_pdf(raw, primeira=1, ultima=3):
         if ultima > total:
             raise ErroControle(f"Documento contém {total} páginas")
         partes = []
-        restante = 3300
+        restante = 1500
         for n in range(primeira, ultima + 1):
             trecho = texto(reader.pages[n-1].extract_text())
             if trecho and restante > 0:
@@ -211,6 +295,15 @@ def extrair_pdf(raw, primeira=1, ultima=3):
 def main():
     hoje = dt.date.today()
     inicio = hoje - dt.timedelta(days=90)
+    import sys
+    if "--csv-tcu" in sys.argv:
+        try:
+            itens, cobertura = coletar_tcu_csv(max(inicio, dt.date(hoje.year,1,1)), hoje)
+            print(cobertura, "Registros selecionados:", len(itens))
+            return 0
+        except ErroControle as e:
+            print("TCU CSV:", e)
+            return 1
     falhas = []
     for fn in (coletar_tcu, coletar_cgu):
         itens, erros, cobertura = fn(inicio, hoje)

@@ -12,7 +12,7 @@ class TestControle(unittest.TestCase):
                "124;Antigo;01/01/2025;Outro;DF\n").encode()
         itens, ultima, n = controle.ler_cgu(raw, D, D)
         self.assertEqual((len(itens),ultima,n),(1,D,2))
-        self.assertEqual(itens[0]["Link"],"https://eaud.cgu.gov.br/relatorio/123")
+        self.assertEqual(itens[0]["Link"],controle.CGU_PORTAL)
         self.assertTrue(itens[0]["Tipo de evidência"].startswith("Somente metadados"))
 
     def test_cgu_schema(self):
@@ -46,3 +46,15 @@ class TestControle(unittest.TestCase):
         self.assertTrue(controle.link_oficial("https://pesquisa.apps.tcu.gov.br/","TCU"))
         with self.assertRaises(controle.ErroControle):
             controle.extrair_pdf(b"html")
+
+    def test_csv_tcu(self):
+        import io
+        raw = ("KEY|NUMACORDAO|ANOACORDAO|COLEGIADO|DATASESSAO|DECISAO|SITUACAO|PROC|RECURSOS\n"
+               "abc|123|2026|Plenário|01/12/2026|Determinar medidas|Oficializado|TC 001|Recurso informado\n"
+               "def|124|2026|Plenário|01/12/2026|Texto|Invalidado|TC 002|\n")
+        itens,cobertura=controle.ler_tcu_csv(io.StringIO(raw),D,D)
+        self.assertEqual(len(itens),1)
+        self.assertEqual(itens[0]["Decisão (trecho)"],"Determinar medidas")
+        self.assertEqual(itens[0]["Recursos (campo da base)"],"Recurso informado")
+        self.assertIn("2 registros",cobertura)
+        self.assertIn("/123/2026/",itens[0]["Link"])
