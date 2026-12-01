@@ -11,6 +11,7 @@ import analise_ia
 import dou
 import pncp
 import controle
+import noticias
 from notificar_fiscalizagov import TERMOS_PADRAO, ALERTA_PADRAO
 
 LIMITE = 5
@@ -107,12 +108,30 @@ def executar(data, data_pncp=None):
     # TCU tem sumário oficial, mas ainda não é leitura do inteiro teor.
     # Só casos com texto e sinal temático positivo entram na triagem TCU; títulos CGU ficam em aviso separado.
     tcu = [x for x in tcu if x.get("Score",0) > 0 or (x.get("Sumário") and not x.get("Decisão (trecho)"))]
+    documentos = tcu + cgu + achados
+    inicio_noticias, fim_noticias = noticias.janela(data)
+    clipping, erros_noticias, infos_noticias = noticias.coletar(inicio_noticias, fim_noticias)
+    falhas.extend(erros_noticias)
+    for info in infos_noticias + erros_noticias:
+        print(info)
+    # Clipping em separado: não reduz as cinco vagas do radar documental nem gera gasto de IA.
     achados = selecionar([tcu[:2], cgu[:2], achados])
     enviar(f"FiscalizaGov IA — DOU {data:%d/%m/%Y} / PNCP {data_pncp:%d/%m/%Y}\n"
            f"{len(achados)} registros selecionados. "
            + ("Cobertura parcial: " + "; ".join(falhas) if falhas else "Fontes consultadas sem erro reportado.")
            + "\n" + cobertura_tcu + "\n" + cobertura_cgu
            + "\nSeleção limitada; decisões e relatórios devem ser verificados. Confira competência federal.", token, chat)
+    # Até duas pistas, priorizando uma institucional e uma jornalística, quando disponíveis.
+    pistas = selecionar([[x for x in clipping if x["fonte"]=="MPF"],[x for x in clipping if x["fonte"]!="MPF"]],2)
+    for item in pistas:
+        conexoes = noticias.cruzar(item,documentos)
+        mensagem = ("FiscalizaGov — pista para verificação (sem conclusão de mérito)\n"
+                   + item["Veículo"] + " | " + item["Data"] + "\n" + item["Título"] + "\n" + item["Link"]
+                   + "\n" + item["Tipo de evidência"] + "\n" + item["Resumo do feed"]
+                   + "\nDiligência inicial: localizar documento primário, manifestação do órgão e estágio do caso.")
+        for vinculo in conexoes:
+            mensagem += "\nPossível vínculo por identificador: " + ", ".join(vinculo["Identificadores coincidentes"]) + "\n" + vinculo["Link"]
+        enviar(mensagem,token,chat)
     total_in = total_out = chamadas = 0
     ia_indisponivel = False
     for item in achados:

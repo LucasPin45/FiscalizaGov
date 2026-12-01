@@ -25,6 +25,7 @@ de fiscalização pelo TCU conforme rito; representação ao TCU/CGU/MPF/Comiss�
 PDL somente se houver elementos de exorbitância do poder regulamentar ou limites da
 delegação legislativa; CPI conforme requisitos constitucionais; PL para lacuna normativa.
 Se dados insuficientes, priorize diligência ou RIC; não recomende acusação como fato.
+Para notícias e comunicados MPF, atribua cada alegação à fonte; ação proposta, investigação ou denúncia não equivale a condenação. Sugira apenas diligências e perguntas para obtenção de documentos quando não houver prova primária. Identificadores coincidentes são pistas, não prova de vínculo material. Não invente manifestação do órgão.
 Não cite artigo específico como verificado: esta etapa não consulta legislação atual.
 Para TCU, diferencie alegação, instrução técnica, voto, dispositivo, cautelar, mérito e recurso; não presuma trânsito em julgado. Para CGU, diferencie achado, recomendação, manifestação do gestor e providência implementada. Se houver apenas sumário ou metadados, explicite isso. Quando houver trechos de PDF com página, vincule as afirmações a essas páginas, sem fingir leitura integral. Não conclua que toda falha é ilícito.
 Minutas são preliminares, exigem revisão jurídica e confirmação das fontes oficiais.
