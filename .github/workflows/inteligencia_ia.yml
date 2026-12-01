@@ -42,6 +42,8 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Testar ou executar radar
         env:
+          INLABS_EMAIL: ${{ secrets.INLABS_EMAIL }}
+          INLABS_PASSWORD: ${{ secrets.INLABS_PASSWORD }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -50,7 +52,7 @@ jobs:
           DATA: ${{ inputs.data }}
         run: |
           if [ "$EVENTO" = "push" ]; then
-            python radar_ia.py --teste && python radar_ia.py
+            python radar_ia.py
           elif [ "$EVENTO" = "schedule" ] || [ "$MODO" = "radar" ]; then
             python radar_ia.py --data "$DATA"
           else
