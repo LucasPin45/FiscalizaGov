@@ -4,3 +4,4 @@ pandas
 xlsxwriter
 tzdata
 python-docx
+pypdf

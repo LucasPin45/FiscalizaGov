@@ -4,6 +4,7 @@ import streamlit as st
 import analise_ia
 import central_inteligencia as core
 import dou
+import controle
 import pncp
 import radar_ia
 import segredos
@@ -42,7 +43,26 @@ def render(dou_rank, dou_erros, dou_datas):
                 except Exception:
                     falhas.append(nome + ": falha de coleta")
         st.session_state[PREFIX+"pncp"] = (data, grupos, falhas)
+    st.markdown("#### TCU e CGU — relatórios e julgados")
+    st.caption("A API do TCU informa a data da sessão. O índice CGU é mensal; não substitui a leitura do e-Aud.")
+    dias = st.selectbox("Janela de consulta de controle", [7, 30, 90], index=1, key=PREFIX+"controle_dias")
+    hoje = dou.hoje_brasilia()
+    if st.button("Consultar TCU e CGU", key=PREFIX+"controle"):
+        with st.spinner("Consultando fontes oficiais..."):
+            t, et, ct = controle.coletar_tcu(hoje-dt.timedelta(days=dias-1), hoje)
+            c, ec, cc = controle.coletar_cgu(hoje-dt.timedelta(days=dias-1), hoje)
+        st.session_state[PREFIX+"controle_cache"] = (hoje, dias, t+c, et+ec, [ct,cc])
     registros = []
+    ctl = st.session_state.get(PREFIX+"controle_cache")
+    if ctl and ctl[:2] == (hoje, dias):
+        registros.extend(ctl[2])
+        for mensagem in ctl[4]:
+            st.caption(mensagem)
+        if ctl[3]:
+            st.warning("; ".join(ctl[3]))
+        st.caption(f"TCU/CGU: {len(ctl[2])} registros no recorte consultado.")
+    else:
+        st.caption("TCU e CGU ainda não consultados para esta janela.")
     if not dou_rank.empty:
         d = dou_rank[dou_rank["Score"] >= 35].head(30)
         registros.extend(radar_ia.registro(r, "DOU", radar_ia.DOU_CAMPOS) for _,r in d.iterrows())
@@ -67,7 +87,28 @@ def render(dou_rank, dou_erros, dou_datas):
         x = mapa[k]
         return f"{x['fonte']} | {x.get('Score','-')} | {x.get('Título') or x.get('Objeto','')}"[:150]
     escolhido = st.selectbox("Escolha um registro", ids, format_func=rotulo, key=PREFIX+"registro")
-    item = mapa[escolhido]
+    item = dict(mapa[escolhido])
+    if item["fonte"] in ("TCU", "CGU"):
+        st.caption("Sumários e metadados não equivalem ao inteiro teor. Abra o documento oficial e selecione as páginas relevantes.")
+        if core.link_valido(item.get("PDF oficial")):
+            st.link_button("Abrir PDF oficial do TCU", item["PDF oficial"])
+        arquivo = st.file_uploader("Anexar PDF público oficial (máx. 15 MB)", type=["pdf"], key=PREFIX+"pdf_"+escolhido)
+        primeira = st.number_input("Primeira página do PDF", min_value=1, value=1, step=1, key=PREFIX+"p1_"+escolhido)
+        ultima = st.number_input("Última página do PDF (até cinco)", min_value=1, value=3, step=1, key=PREFIX+"p2_"+escolhido)
+        if arquivo and st.button("Extrair trecho das páginas", key=PREFIX+"extrair_"+escolhido):
+            try:
+                trecho, total = controle.extrair_pdf(arquivo.getvalue(), int(primeira), int(ultima))
+                st.session_state[PREFIX+"trecho_"+escolhido] = (trecho, total)
+            except controle.ErroControle as e:
+                st.session_state.pop(PREFIX+"trecho_"+escolhido, None)
+                st.warning(str(e))
+        if PREFIX+"trecho_"+escolhido in st.session_state:
+            trecho,total = st.session_state[PREFIX+"trecho_"+escolhido]
+            item["Trecho PDF fornecido pelo usuário"] = trecho
+            item["Páginas totais PDF"] = total
+            item["Tipo de evidência"] = "Trecho de PDF anexado; origem e contexto a confirmar"
+            # Evita reutilizar análise anterior se as páginas mudarem.
+            escolhido = core.identificador(item)
     for k,v in item.items():
         if k != "Link":
             st.text(f"{k}: {v}")
@@ -75,11 +116,13 @@ def render(dou_rank, dou_erros, dou_datas):
         st.link_button("Abrir evidência original", item["Link"])
     st.download_button("Baixar contexto para análise no ChatGPT", core.pacote(item),
                        file_name=f"fiscalizagov_{escolhido}.txt", key=PREFIX+"contexto")
+    if item.get("Tipo de evidência","").startswith("Somente metadados"):
+        st.warning("Para gerar minuta deste documento, anexe as páginas do relatório. O título sozinho não comprova achados.")
     resultados = st.session_state.setdefault(PREFIX+"resultados", {})
     chamadas = st.session_state.get(PREFIX+"chamadas",0)
     st.caption(f"Chamadas manuais nesta sessão: {chamadas}/5 (limite por sessão, não por conta).")
     if st.button("Gerar análise e minuta com IA", key=PREFIX+"analisar",
-                 disabled=not chave or chamadas >= 5 or escolhido in resultados):
+                 disabled=not chave or chamadas >= 5 or escolhido in resultados or item.get("Tipo de evidência","").startswith("Somente metadados")):
         st.session_state[PREFIX+"chamadas"] = chamadas + 1
         with st.spinner("Analisando registro..."):
             try:
