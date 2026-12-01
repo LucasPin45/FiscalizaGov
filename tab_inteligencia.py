@@ -5,6 +5,7 @@ import analise_ia
 import central_inteligencia as core
 import dou
 import controle
+import noticias
 import pncp
 import radar_ia
 import segredos
@@ -67,6 +68,14 @@ def render(dou_rank, dou_erros, dou_datas):
             st.session_state[PREFIX+"tcu_csv_result"] = (hoje, dias, acs, cobertura)
         except (controle.ErroControle, UnicodeError) as e:
             st.warning(str(e))
+    st.markdown("#### MPF e imprensa — pistas documentais")
+    st.caption("Clipping de fontes públicas; não representa confirmação de irregularidade. Não acessa artigos restritos.")
+    dias_noticias = st.selectbox("Janela de publicação das notícias", [1,3,7],key=PREFIX+"not_dias")
+    if st.button("Consultar notícias públicas",key=PREFIX+"not_consultar"):
+        with st.spinner("Consultando feeds..."):
+            ni,nf=noticias.janela(hoje,dias_noticias)
+            itens,erros,infos=noticias.coletar(ni,nf)
+        st.session_state[PREFIX+"not_cache"]=(hoje,dias_noticias,itens,erros,infos)
     registros = []
     csv_res = st.session_state.get(PREFIX+"tcu_csv_result")
     if csv_res and csv_res[:2] == (hoje,dias):
@@ -93,6 +102,21 @@ def render(dou_rank, dou_erros, dou_datas):
             st.warning("; ".join(cache[2]))
     else:
         st.caption("PNCP ainda não consultado para esta data.")
+    not_cache=st.session_state.get(PREFIX+"not_cache")
+    if not_cache and not_cache[:2]==(hoje,dias_noticias):
+        with st.expander("Cobertura dos feeds",expanded=bool(not_cache[3])):
+            for linha in not_cache[4]:
+                st.caption(linha)
+            for linha in not_cache[3]:
+                st.warning(linha)
+        documentos=list(registros)
+        for nota in not_cache[2]:
+            item=dict(nota)
+            vinculos=noticias.cruzar(item,documentos)
+            if vinculos:
+                item["Vínculos documentais (a conferir)"]=vinculos
+            registros.append(item)
+        st.caption(f"{len(not_cache[2])} pistas no recorte.")
     mapa = {core.identificador(x):x for x in registros}
     if not mapa:
         st.info("Nenhum registro selecionado. Confira a cobertura e consulte o PNCP.")
@@ -133,6 +157,12 @@ def render(dou_rank, dou_erros, dou_datas):
             item["Tipo de evidência"] = "Trecho de PDF anexado; origem e contexto a confirmar"
             # Evita reutilizar análise anterior se as páginas mudarem.
             escolhido = core.identificador(item)
+    if item["fonte"] in ("MPF","Imprensa","Imprensa pública"):
+        st.warning("Notícia não é conclusão de mérito. A IA poderá sugerir diligências e perguntas, nunca tratar o relato como prova.")
+        for i,vinculo in enumerate(item.get("Vínculos documentais (a conferir)",[])):
+            st.caption(vinculo["Nota"])
+            if core.link_valido(vinculo["Link"]):
+                st.link_button("Abrir documento relacionado "+str(i+1),vinculo["Link"])
     for k,v in item.items():
         if k != "Link":
             st.text(f"{k}: {v}")
