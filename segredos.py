@@ -22,3 +22,10 @@ def chave_transparencia(secrets=None, env=None) -> str:
     return (_tentar(secrets, "TRANSPARENCIA_API_KEY")
             or _tentar(secrets, "auth", "TRANSPARENCIA_API_KEY")
             or str(env.get("TRANSPARENCIA_API_KEY", "")).strip())
+
+
+def valor(nome, secrets=None, env=None):
+    """Configuração de servidor, jamais exposta na interface."""
+    env = os.environ if env is None else env
+    return (_tentar(secrets, nome) or _tentar(secrets, "auth", nome)
+            or str(env.get(nome, "")).strip())

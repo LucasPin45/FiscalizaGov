@@ -17,6 +17,8 @@ import streamlit as st
 import apresentacao
 import dou
 import tab_cargos
+import tab_inteligencia
+import segredos
 import tab_contratos
 import tab_gastos
 import tab_repasses
@@ -71,6 +73,13 @@ if not st.session_state.autenticado:
     st.stop()
 
 st.markdown(ui.CSS, unsafe_allow_html=True)
+
+# Secrets do servidor Streamlit, independentes dos secrets do GitHub Actions.
+for nome in ('INLABS_EMAIL', 'INLABS_PASSWORD'):
+    valor = segredos.valor(nome, st.secrets)
+    if valor:
+        os.environ[nome] = valor
+
 
 # ============================================================
 # DADOS DO DIÁRIO OFICIAL (coleta em dou.py; cache por dia)
@@ -145,7 +154,7 @@ if c_btn.button("🔄 Atualizar tudo", use_container_width=True, help="Limpa o c
 # ============================================================
 
 (aba_apres, aba_gastos, aba_pncp, aba_viagens, aba_obras,
- aba_dou, aba_busca, aba_orgaos, aba_cargos, aba_breve) = st.tabs([
+ aba_dou, aba_busca, aba_orgaos, aba_cargos, aba_inteligencia, aba_breve) = st.tabs([
     "🏠 Apresentação",
     "💸 Gastos do governo",
     "🧾 Licitações e contratos",
@@ -155,6 +164,7 @@ if c_btn.button("🔄 Atualizar tudo", use_container_width=True, help="Limpa o c
     "📜 DOU · Buscar",
     "📜 DOU · Órgãos e tipos",
     "👔 Cargos e nomeações",
+    "🧠 Central de inteligência",
     "🚧 Em breve",
 ])
 
@@ -367,6 +377,12 @@ with aba_orgaos:
 # ------------------------------------------------------------
 with aba_cargos:
     tab_cargos.render()
+
+# ------------------------------------------------------------
+# CENTRAL DE INTELIGÊNCIA
+# ------------------------------------------------------------
+with aba_inteligencia:
+    tab_inteligencia.render(dou_rank, dou_erros, dou_datas)
 
 # ------------------------------------------------------------
 # EM BREVE
