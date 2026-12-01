@@ -19,6 +19,7 @@ import dou
 import tab_cargos
 import tab_inteligencia
 import tab_caderno
+import tab_legislativo
 import segredos
 import tab_contratos
 import tab_gastos
@@ -155,7 +156,7 @@ if c_btn.button("🔄 Atualizar tudo", use_container_width=True, help="Limpa o c
 # ============================================================
 
 (aba_apres, aba_gastos, aba_pncp, aba_viagens, aba_obras,
- aba_dou, aba_busca, aba_orgaos, aba_cargos, aba_inteligencia, aba_caderno, aba_breve) = st.tabs([
+ aba_dou, aba_busca, aba_orgaos, aba_cargos, aba_inteligencia, aba_caderno, aba_legislativo, aba_breve) = st.tabs([
     "🏠 Apresentação",
     "💸 Gastos do governo",
     "🧾 Licitações e contratos",
@@ -167,6 +168,7 @@ if c_btn.button("🔄 Atualizar tudo", use_container_width=True, help="Limpa o c
     "👔 Cargos e nomeações",
     "🧠 Central de inteligência",
     "🗂️ Investigações",
+    "🏛️ Câmara dos Deputados",
     "🚧 Em breve",
 ])
 
@@ -395,6 +397,9 @@ with aba_caderno:
 # ------------------------------------------------------------
 # EM BREVE
 # ------------------------------------------------------------
+with aba_legislativo:
+    tab_legislativo.render()
+
 with aba_breve:
     st.subheader("Próximos módulos")
     st.caption("Ainda não implementados.")
