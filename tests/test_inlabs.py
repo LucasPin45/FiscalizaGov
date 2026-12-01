@@ -32,6 +32,11 @@ class TestInlabs(unittest.TestCase):
         with self.assertRaises(inlabs.ErroInlabs):
             inlabs.ler_zip(b"<html>login</html>", DATA, "do1")
 
+    def test_listagem(self):
+        p = inlabs.ListaArquivos()
+        p.feed('<a href="index.php?p=2026-12-01&amp;dl=2026-12-01-DO1.zip">XML</a>')
+        self.assertEqual(p.nomes, {"2026-12-01-DO1.zip"})
+
     def test_primary(self):
         with patch.dict("os.environ", {"INLABS_EMAIL":"fake","INLABS_PASSWORD":"fake"}), patch("inlabs.Cliente") as c:
             c.return_value.baixar.return_value = inlabs.ler_zip(pacote(XML), DATA, "do1")

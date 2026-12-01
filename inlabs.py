@@ -2,12 +2,13 @@
 Protocolo: https://github.com/Imprensa-Nacional/inlabs/tree/master/public/python
 """
 import html
+from html.parser import HTMLParser
 import io
 import os
 import re
 import zipfile
 import xml.etree.ElementTree as ET
-from urllib.parse import urlparse
+from urllib.parse import urlparse, parse_qs
 
 import requests
 
@@ -18,6 +19,24 @@ MAX_XML = 200 * 1024 * 1024
 
 class ErroInlabs(RuntimeError):
     pass
+
+
+class ArquivoAusente(ErroInlabs):
+    pass
+
+
+class ListaArquivos(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.nomes = set()
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a":
+            href = dict(attrs).get("href", "")
+            try:
+                self.nomes.update(parse_qs(urlparse(href).query).get("dl", []))
+            except ValueError:
+                pass
 
 
 def limpar(value):
@@ -82,6 +101,7 @@ class Cliente:
         self.email = email or os.getenv("INLABS_EMAIL", "")
         self.senha = senha or os.getenv("INLABS_PASSWORD", "")
         self.session = session or requests.Session()
+        self.listagens = {}
 
     def login(self):
         if not self.email or not self.senha:
@@ -89,14 +109,41 @@ class Cliente:
         try:
             r = self.session.post(BASE + "/logar.php",
                                   data={"email": self.email, "password": self.senha},
+                                  headers={"Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"},
                                   timeout=30, allow_redirects=False)
             if r.status_code not in (200, 302, 303) or not self.session.cookies.get("inlabs_session_cookie"):
                 raise ErroInlabs(f"Login INLABS recusado (HTTP {r.status_code} ou sem cookie)")
         except requests.RequestException:
             raise ErroInlabs("Falha de rede no login INLABS") from None
 
+    def arquivos(self, data):
+        dia = data.isoformat()
+        if dia in self.listagens:
+            return self.listagens[dia]
+        try:
+            r = self.session.get(BASE + "/index.php", params={"p": dia}, timeout=30)
+            if r.status_code != 200:
+                raise ErroInlabs("Listagem INLABS indisponível")
+            parser = ListaArquivos()
+            parser.feed(r.text)
+            nomes = {n for n in parser.nomes if n.startswith(dia + "-") and n.lower().endswith(".zip")}
+            if not nomes:
+                raise ErroInlabs("Listagem XML não confirmada")
+            self.listagens[dia] = nomes
+            return nomes
+        except requests.RequestException:
+            raise ErroInlabs("Falha de rede na listagem INLABS") from None
+
     def baixar(self, data, secao):
         dia = data.isoformat()
+        nome = f"{dia}-{secao.upper()}.zip"
+        if secao.lower().endswith("e"):
+            try:
+                nomes = self.arquivos(data)
+            except ErroInlabs:
+                nomes = None
+            if nomes is not None and nome not in nomes:
+                raise ArquivoAusente("Edição extra não consta na listagem XML consultada")
         try:
             with self.session.get(BASE + "/index.php",
                                   params={"p": dia, "dl": f"{dia}-{secao.upper()}.zip"},

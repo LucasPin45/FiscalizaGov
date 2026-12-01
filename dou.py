@@ -179,7 +179,12 @@ def coletar_dou(
         falha_inlabs = falha_login
         if cliente:
             try:
-                todos.extend(cliente.baixar(data, secao))
+                itens = cliente.baixar(data, secao)
+                todos.extend(itens)
+                print(f"INLABS {secao}: {len(itens)} matérias")
+                continue
+            except inlabs.ArquivoAusente:
+                print(f"INLABS {secao}: extra não listado no momento da coleta")
                 continue
             except inlabs.ErroInlabs as e:
                 falha_inlabs = str(e)

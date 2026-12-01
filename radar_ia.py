@@ -71,6 +71,8 @@ def coletar(data, data_pncp=None):
             if df.empty:
                 continue
             classificados = avaliar(df)
+            if classificados.empty:
+                continue
             classificados = classificados[classificados["Score"] >= 35].head(10)
             grupos.append([registro(r, nome, campos) for _, r in classificados.iterrows()])
         except Exception:
