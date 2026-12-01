@@ -10,6 +10,7 @@ import requests
 import analise_ia
 import dou
 import pncp
+import controle
 from notificar_fiscalizagov import TERMOS_PADRAO, ALERTA_PADRAO
 
 LIMITE = 5
@@ -42,7 +43,7 @@ def selecionar(grupos, limite=LIMITE):
             if len(saida) >= limite:
                 break
             for item in it:
-                chave = (item.get("Nº PNCP") or (("DOU:" + item["ID matéria"]) if item.get("ID matéria") and item["ID matéria"] != "nan" else item.get("Link")) or "").strip()
+                chave = (("CONTROLE:" + item["fonte"] + ":" + item["ID controle"]) if item.get("ID controle") else (item.get("Nº PNCP") or (("DOU:" + item["ID matéria"]) if item.get("ID matéria") and item["ID matéria"] != "nan" else item.get("Link")) or "")).strip()
                 if chave and chave not in vistos:
                     vistos.add(chave)
                     saida.append(item)
@@ -96,13 +97,30 @@ def executar(data, data_pncp=None):
     if not token or not chat:
         raise RuntimeError("Secrets Telegram ausentes")
     achados, falhas = coletar(data, data_pncp)
+    tcu, erros_tcu, cobertura_tcu = controle.coletar_tcu_preferencial(data - dt.timedelta(days=13), data)
+    cobertura_tcu += " Janela de sessões: 14 dias; um julgado pode reaparecer."
+    cgu, erros_cgu, cobertura_cgu = controle.coletar_cgu(data - dt.timedelta(days=1), data)
+    falhas.extend(erros_tcu + erros_cgu)
+    print(cobertura_tcu)
+    print(cobertura_cgu)
+    # CGU é índice mensal: jamais inferir irregularidade a partir do título.
+    # TCU tem sumário oficial, mas ainda não é leitura do inteiro teor.
+    # Só casos com texto e sinal temático positivo entram na triagem TCU; títulos CGU ficam em aviso separado.
+    tcu = [x for x in tcu if x.get("Score",0) > 0 or (x.get("Sumário") and not x.get("Decisão (trecho)"))]
+    achados = selecionar([tcu[:2], cgu[:2], achados])
     enviar(f"FiscalizaGov IA — DOU {data:%d/%m/%Y} / PNCP {data_pncp:%d/%m/%Y}\n"
            f"{len(achados)} registros selecionados. "
            + ("Cobertura parcial: " + "; ".join(falhas) if falhas else "Fontes consultadas sem erro reportado.")
-           + "\nSeleção por regras; não é auditoria integral.", token, chat)
+           + "\n" + cobertura_tcu + "\n" + cobertura_cgu
+           + "\nSeleção limitada; decisões e relatórios devem ser verificados. Confira competência federal.", token, chat)
     total_in = total_out = chamadas = 0
     ia_indisponivel = False
     for item in achados:
+        if item.get("Tipo de evidência", "").startswith("Somente metadados"):
+            enviar("FiscalizaGov — documento para leitura (sem conclusão de mérito)\n"
+                   + item["fonte"] + "\n" + item.get("Data", "") + " | " + item.get("Título", "")
+                   + "\n" + item.get("Link", "") + "\nLeia o inteiro teor antes de propor medida.", token, chat)
+            continue
         try:
             if ia_indisponivel:
                 raise analise_ia.ErroIA("IA indisponível nesta execução")
