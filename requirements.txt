@@ -3,3 +3,4 @@ requests
 pandas
 xlsxwriter
 tzdata
+python-docx
