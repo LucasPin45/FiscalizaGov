@@ -77,13 +77,13 @@ def render():
             st.link_button(f"Documento de tramitação {n+1}",z["url"])
     st.markdown("#### Proposições relacionadas")
     st.caption("Relações registradas pela API não equivalem necessariamente a respostas a RIC. Confira cada documento.")
-    for z in rel:
+    for j,z in enumerate(rel):
         try:
             url=api.ficha(z.get("id"))
         except api.ErroCamara:
             continue
         st.text(f"{z.get('siglaTipo','')} {z.get('numero','')}/{z.get('ano','')} — {z.get('ementa','')}")
-        st.link_button("Ficha relacionada",url)
+        st.link_button("Ficha relacionada "+str(j+1),url)
     casos=tab_caderno.casos()
     if casos:
         ids={c["id"]:c for c in casos}

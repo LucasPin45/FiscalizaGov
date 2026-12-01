@@ -32,3 +32,19 @@ class TestCamara(unittest.TestCase):
         self.assertTrue(c.url_oficial("https://www.camara.leg.br/"))
         with self.assertRaises(c.ErroCamara):
             c.ficha("../1")
+
+    def test_detalhes_sem_paginacao(self):
+        s=Mock()
+        s.get.return_value.status_code=200
+        s.get.return_value.json.return_value={"dados":[{"nome":"Autor de teste"}],"links":[]}
+        rows,avisos=c.documentos(123,"autores",session=s)
+        self.assertEqual(len(rows),1)
+        self.assertEqual(avisos,[])
+        self.assertEqual(s.get.call_args.kwargs["params"],{})
+
+    def test_detalhes_parciais(self):
+        s=Mock()
+        s.get.return_value.status_code=200
+        s.get.return_value.json.return_value={"dados":[],"links":[{"rel":"next"}]}
+        _,avisos=c.documentos(123,"tramitacoes",session=s)
+        self.assertIn("páginas adicionais",avisos[0])

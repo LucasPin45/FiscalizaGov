@@ -84,7 +84,17 @@ def detalhe(id_,session=None):
 def documentos(id_,sufixo,session=None,paginas=3):
     if sufixo not in ("autores","tramitacoes","relacionadas"):
         raise ErroCamara("Consulta inválida")
-    return listar("/proposicoes/"+id_valido(id_)+"/"+sufixo,{},paginas,session)
+    # Consultas de detalhe podem rejeitar pagina/itens.
+    caminho="/proposicoes/"+id_valido(id_)+"/"+sufixo
+    try:
+        payload=consultar(caminho,session=session)
+        rows=payload["dados"]
+        if not isinstance(rows,list) or any(not isinstance(x,dict) for x in rows):
+            raise ErroCamara("Lista de detalhes inválida")
+        mais=any(isinstance(x,dict) and x.get("rel")=="next" for x in (payload.get("links") or []))
+        return rows, ["A API indica páginas adicionais; consulte a ficha oficial para ver a lista completa."] if mais else []
+    except ErroCamara as e:
+        return [],[sufixo+": "+str(e)]
 
 def url_oficial(v):
     try:
