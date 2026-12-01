@@ -13,7 +13,7 @@ import pncp
 from notificar_fiscalizagov import TERMOS_PADRAO, ALERTA_PADRAO
 
 LIMITE = 5
-DOU_CAMPOS = ["Data", "Seção", "Órgão", "Tipo", "Título", "Ementa/Resumo", "Link", "Score", "Motivos"]
+DOU_CAMPOS = ["Data", "Seção", "Órgão", "Tipo", "Título", "Ementa/Resumo", "Link", "Score", "Motivos", "Página", "Edição", "ID matéria"]
 PNCP_CAMPOS = ["Data", "Órgão", "Unidade", "UF", "Tipo", "Modalidade", "Categoria", "Objeto",
                "Valor", "Valor inicial", "Valor acumulado", "Valor estimado", "Valor homologado",
                "Amparo legal", "Situação", "Processo", "Nº PNCP", "Link", "Score", "Pontos de atenção"]
@@ -42,7 +42,7 @@ def selecionar(grupos, limite=LIMITE):
             if len(saida) >= limite:
                 break
             for item in it:
-                chave = (item.get("Nº PNCP") or item.get("Link") or "").strip()
+                chave = (item.get("Nº PNCP") or (("DOU:" + item["ID matéria"]) if item.get("ID matéria") and item["ID matéria"] != "nan" else item.get("Link")) or "").strip()
                 if chave and chave not in vistos:
                     vistos.add(chave)
                     saida.append(item)
@@ -67,9 +67,12 @@ def coletar(data, data_pncp=None):
             df, erros = coleta()
             if erros:
                 falhas.append(nome + ": coleta parcial/indisponível")
+                print(nome + ": " + "; ".join(str(e)[:180] for e in erros)[:900])
             if df.empty:
                 continue
             classificados = avaliar(df)
+            if classificados.empty:
+                continue
             classificados = classificados[classificados["Score"] >= 35].head(10)
             grupos.append([registro(r, nome, campos) for _, r in classificados.iterrows()])
         except Exception:
@@ -92,22 +95,33 @@ def executar(data, data_pncp=None):
     token, chat = os.getenv("TELEGRAM_BOT_TOKEN"), os.getenv("TELEGRAM_CHAT_ID")
     if not token or not chat:
         raise RuntimeError("Secrets Telegram ausentes")
-    if not os.getenv("OPENAI_API_KEY"):
-        raise analise_ia.ErroIA("OPENAI_API_KEY ausente")
     achados, falhas = coletar(data, data_pncp)
     enviar(f"FiscalizaGov IA — DOU {data:%d/%m/%Y} / PNCP {data_pncp:%d/%m/%Y}\n"
            f"{len(achados)} registros selecionados. "
            + ("Cobertura parcial: " + "; ".join(falhas) if falhas else "Fontes consultadas sem erro reportado.")
            + "\nSeleção por regras; não é auditoria integral.", token, chat)
-    total_in = total_out = 0
+    total_in = total_out = chamadas = 0
+    ia_indisponivel = False
     for item in achados:
-        texto, uso = analise_ia.analisar(item)
-        total_in += uso["input_tokens"]
-        total_out += uso["output_tokens"]
+        try:
+            if ia_indisponivel:
+                raise analise_ia.ErroIA("IA indisponível nesta execução")
+            texto, uso = analise_ia.analisar(item)
+            chamadas += 1
+            total_in += uso["input_tokens"]
+            total_out += uso["output_tokens"]
+        except analise_ia.ErroIA as e:
+            if not ia_indisponivel:
+                print("IA indisponível: " + str(e))
+                falhas.append("OpenAI: análises incompletas")
+            ia_indisponivel = True
+            texto = ("ALERTA CONVENCIONAL — sem análise IA.\\n" + "\\n".join(
+                f"{k}: {item[k]}" for k in ("Órgão", "Data", "Título", "Objeto", "Valor", "Valor estimado", "Pontos de atenção", "Motivos") if k in item)
+                + "\\nNecessária revisão documental; não é comprovação de irregularidade.").replace("\\n", "\n")
         enviar("FiscalizaGov — análise preliminar (revisão obrigatória)\n"
                + item["fonte"] + "\n" + item.get("Link", "") + "\n\n" + texto,
                token, chat)
-    print(f"Chamadas: {len(achados)}; tokens entrada: {total_in}; saída: {total_out}")
+    print(f"Chamadas concluídas: {chamadas}; tokens entrada: {total_in}; saída: {total_out}")
     return 1 if falhas else 0
 
 def main():

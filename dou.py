@@ -15,12 +15,15 @@
 
 import datetime as dt
 import json
+import os
 import re
 import time
 from typing import Dict, List, Optional, Tuple
 
 import pandas as pd
 import requests
+
+import inlabs
 
 LEITURAJORNAL_URL = "https://www.in.gov.br/leiturajornal"
 MATERIA_URL = "https://www.in.gov.br/web/dou/-/{url_title}"
@@ -159,17 +162,41 @@ def coletar_dou(
     todos: List[Dict] = []
     erros: List[str] = []
 
+    cliente = None
+    falha_login = ""
+    if os.getenv("INLABS_EMAIL") and os.getenv("INLABS_PASSWORD"):
+        candidato = inlabs.Cliente()
+        try:
+            candidato.login()
+            cliente = candidato
+        except inlabs.ErroInlabs as e:
+            falha_login = str(e)
+
     for secao in secoes:
         if secao not in ROTULOS_SECAO:
             erros.append(f"{secao}: seção desconhecida")
             continue
+        falha_inlabs = falha_login
+        if cliente:
+            try:
+                itens = cliente.baixar(data, secao)
+                todos.extend(itens)
+                print(f"INLABS {secao}: {len(itens)} matérias")
+                continue
+            except inlabs.ArquivoAusente:
+                print(f"INLABS {secao}: extra não listado no momento da coleta")
+                continue
+            except inlabs.ErroInlabs as e:
+                falha_inlabs = str(e)
         try:
             payload = _baixar_secao(data, secao, tentativas, session)
             todos.extend(normalizar_itens(payload, secao))
         except ErroColeta as e:
-            erros.append(f"{ROTULOS_SECAO[secao]}: {e}")
+            detalhe = f"; INLABS: {falha_inlabs}" if falha_inlabs else ""
+            erros.append(f"{ROTULOS_SECAO[secao]}: {e}{detalhe}")
 
-    df = pd.DataFrame(todos, columns=COLUNAS)
+    cols = COLUNAS + (["ID matéria"] if any("ID matéria" in x for x in todos) else [])
+    df = pd.DataFrame(todos, columns=cols)
     return df, erros
 
 
