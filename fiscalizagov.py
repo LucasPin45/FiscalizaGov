@@ -18,6 +18,7 @@ import apresentacao
 import dou
 import tab_cargos
 import tab_inteligencia
+import tab_caderno
 import segredos
 import tab_contratos
 import tab_gastos
@@ -154,7 +155,7 @@ if c_btn.button("🔄 Atualizar tudo", use_container_width=True, help="Limpa o c
 # ============================================================
 
 (aba_apres, aba_gastos, aba_pncp, aba_viagens, aba_obras,
- aba_dou, aba_busca, aba_orgaos, aba_cargos, aba_inteligencia, aba_breve) = st.tabs([
+ aba_dou, aba_busca, aba_orgaos, aba_cargos, aba_inteligencia, aba_caderno, aba_breve) = st.tabs([
     "🏠 Apresentação",
     "💸 Gastos do governo",
     "🧾 Licitações e contratos",
@@ -165,6 +166,7 @@ if c_btn.button("🔄 Atualizar tudo", use_container_width=True, help="Limpa o c
     "📜 DOU · Órgãos e tipos",
     "👔 Cargos e nomeações",
     "🧠 Central de inteligência",
+    "🗂️ Investigações",
     "🚧 Em breve",
 ])
 
@@ -383,6 +385,12 @@ with aba_cargos:
 # ------------------------------------------------------------
 with aba_inteligencia:
     tab_inteligencia.render(dou_rank, dou_erros, dou_datas)
+
+# ------------------------------------------------------------
+# CADERNO DE INVESTIGAÇÕES
+# ------------------------------------------------------------
+with aba_caderno:
+    tab_caderno.render()
 
 # ------------------------------------------------------------
 # EM BREVE

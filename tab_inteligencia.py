@@ -9,6 +9,7 @@ import noticias
 import pncp
 import radar_ia
 import segredos
+import tab_caderno
 
 PREFIX = "fg_ci_"
 
@@ -170,6 +171,7 @@ def render(dou_rank, dou_erros, dou_datas):
         st.link_button("Abrir evidência original", item["Link"])
     st.download_button("Baixar contexto para análise no ChatGPT", core.pacote(item),
                        file_name=f"fiscalizagov_{escolhido}.txt", key=PREFIX+"contexto")
+    tab_caderno.salvar_ocorrencia(item)
     if item.get("Tipo de evidência","").startswith("Somente metadados"):
         st.warning("Para gerar minuta deste documento, anexe as páginas do relatório. O título sozinho não comprova achados.")
     resultados = st.session_state.setdefault(PREFIX+"resultados", {})

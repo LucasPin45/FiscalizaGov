@@ -5,3 +5,4 @@ xlsxwriter
 tzdata
 python-docx
 pypdf
+cryptography
