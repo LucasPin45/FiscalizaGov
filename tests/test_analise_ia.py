@@ -39,5 +39,23 @@ class TestIA(unittest.TestCase):
         self.assertEqual(len({x["Link"] for x in res}), 5)
         self.assertIn(b[1], res)
 
+    def test_incompleta_isolada(self):
+        sess=Mock()
+        sess.post.return_value.status_code=200
+        sess.post.return_value.json.return_value={
+            "status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},
+            "usage":{"input_tokens":23,"output_tokens":1200}}
+        with self.assertRaises(analise_ia.ErroIA) as ctx:
+            analise_ia.responder("teste","registro",chave="fake",session=sess)
+        self.assertFalse(ctx.exception.global_)
+        self.assertEqual(ctx.exception.uso["output_tokens"],1200)
+
+    def test_http_global(self):
+        sess=Mock()
+        sess.post.return_value.status_code=429
+        with self.assertRaises(analise_ia.ErroIA) as ctx:
+            analise_ia.responder("teste","registro",chave="fake",session=sess)
+        self.assertTrue(ctx.exception.global_)
+
 if __name__ == "__main__":
     unittest.main()

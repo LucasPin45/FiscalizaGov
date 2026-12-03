@@ -1,10 +1,6 @@
 name: FiscalizaGov - Piloto OpenAI
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/inteligencia_ia.yml'
   schedule:
     - cron: '0 11 * * *'
   workflow_dispatch:
@@ -40,6 +36,13 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Testes sem API
         run: python -m unittest discover -s tests -v
+      - name: Restaurar histórico de impressões opacas
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.modo == 'radar')
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/fg-alertas/registro.json
+          key: fg-alertas-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: fg-alertas-v1-
       - name: Testar ou executar radar
         env:
           INLABS_EMAIL: ${{ secrets.INLABS_EMAIL }}
@@ -47,14 +50,19 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          FG_HISTORICO: ${{ runner.temp }}/fg-alertas/registro.json
           MODO: ${{ inputs.modo }}
           EVENTO: ${{ github.event_name }}
           DATA: ${{ inputs.data }}
         run: |
-          if [ "$EVENTO" = "push" ]; then
-            python radar_ia.py
-          elif [ "$EVENTO" = "schedule" ] || [ "$MODO" = "radar" ]; then
+          if [ "$EVENTO" = "schedule" ] || [ "$MODO" = "radar" ]; then
             python radar_ia.py --data "$DATA"
           else
             python radar_ia.py --teste
           fi
+      - name: Salvar histórico de impressões opacas
+        if: always() && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.modo == 'radar')
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/fg-alertas/registro.json
+          key: fg-alertas-v1-${{ github.run_id }}-${{ github.run_attempt }}
