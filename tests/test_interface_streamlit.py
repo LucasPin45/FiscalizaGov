@@ -47,3 +47,30 @@ class TestInterface(unittest.TestCase):
             self.assertEqual(len(at.exception),0)
             at.button(key="fg_leg_detalhe").click().run()
             self.assertEqual(len(at.exception),0,[str(e.value) for e in at.exception])
+
+    def test_controle_visivel_com_dou_ja_carregado(self):
+        t={"fonte":"TCU","ID controle":"t1","Título":"Acórdão teste","Link":"https://www.tcu.gov.br/","Score":1}
+        c={"fonte":"CGU","ID controle":"c1","Título":"Relatório teste","Link":"https://eaud.cgu.gov.br/relatorios","Score":0,"Tipo de evidência":"Somente metadados"}
+        script="import pandas as pd\nimport tab_inteligencia\ntab_inteligencia.render(pd.DataFrame([{'Título':'DOU teste','Score':99,'Link':'https://www.in.gov.br/'}]),[],[])"
+        with patch("controle.coletar_tcu_preferencial",return_value=([t],[],"TCU simulado")),patch("controle.coletar_cgu",return_value=([c],[],"CGU simulada")):
+            at=AppTest.from_string(script,default_timeout=30)
+            at.run()
+            self.assertEqual(len(at.exception),0)
+            at.selectbox(key="fg_ci_grupo").set_value("DOU").run()
+            at.text_input(key="fg_ci_busca").set_value("DOU teste").run()
+            at.button(key="fg_ci_controle").click().run()
+            self.assertEqual(len(at.exception),0,[str(e.value) for e in at.exception])
+            self.assertEqual(at.selectbox(key="fg_ci_grupo").value,"TCU e CGU")
+            self.assertEqual(at.text_input(key="fg_ci_busca").value,"")
+            self.assertEqual(len(at.selectbox(key="fg_ci_registro").options),2)
+            self.assertTrue(any("Acórdão teste" in o for o in at.selectbox(key="fg_ci_registro").options))
+
+    def test_controle_vazio_nao_exibe_dou(self):
+        script="import pandas as pd\nimport tab_inteligencia\ntab_inteligencia.render(pd.DataFrame([{'Título':'DOU teste','Score':99,'Link':'https://www.in.gov.br/'}]),[],[])"
+        with patch("controle.coletar_tcu_preferencial",return_value=([],["TCU: HTTP 429"],"TCU parcial")),patch("controle.coletar_cgu",return_value=([],[],"CGU sem registros")):
+            at=AppTest.from_string(script,default_timeout=30)
+            at.run()
+            at.button(key="fg_ci_controle").click().run()
+            self.assertEqual(len(at.exception),0)
+            self.assertEqual(at.selectbox(key="fg_ci_grupo").value,"TCU e CGU")
+            self.assertFalse(any(x.key=="fg_ci_registro" for x in at.selectbox))
