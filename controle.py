@@ -9,6 +9,7 @@ import unicodedata
 from urllib.parse import urlparse, quote
 
 import requests
+import triagem_controle
 
 TCU_API = "https://dados-abertos.apps.tcu.gov.br/api/acordao/recupera-acordaos"
 CGU_CSV = "https://dadosabertos-download.cgu.gov.br/Auditorias/Auditorias.csv"
@@ -158,7 +159,7 @@ def ler_tcu_csv(f, inicio, fim, limite=250):
                     "Número":v("numacordao"), "Ano":v("anoacordao"), "Colegiado":v("colegiado"),
                     "Relator":v("relator"), "Situação":v("situacao"), "Processo":v("proc"), "Órgão":v("entidade")[:300],
                     "Tipo":v("tipoprocesso"), "Sumário":v("sumario")[:900],
-                    "Decisão (trecho)" : trecho[:2400], "Recursos (campo da base)":v("recursos")[:350],
+                    "Decisão (trecho)" : triagem_controle.trecho_decisao(trecho), "Recursos (campo da base)":v("recursos")[:350],
                     "Acórdãos relacionados":v("acordaosrelacionados")[:250],
                     "Link":TCU_CATALOGO, "Tipo de evidência":"Trecho do dispositivo ou acórdão do CSV oficial; conferir inteiro teor e recursos" if trecho else "Somente metadados",
                     "Score":0}
