@@ -313,6 +313,25 @@ def extrair_pdf(raw, primeira=1, ultima=3):
         raise ErroControle("Não foi possível ler o PDF") from None
 
 
+
+def url_pdf_cgu(id_tarefa):
+    """Rota pública de download observada em links oficiais; ID do CSV é candidato."""
+    ident = texto(id_tarefa)
+    if not re.fullmatch(r"[1-9]\d{0,11}", ident):
+        raise ErroControle("Identificador inválido")
+    return "https://eaud.cgu.gov.br/relatorios/download/" + ident
+
+
+def ler_pdf_cgu(url, primeira=1, ultima=3, session=None):
+    """Somente rota pública oficial; sem redirects, autenticação ou tentativa de contorno."""
+    if not re.fullmatch(r"https://eaud\.cgu\.gov\.br/relatorios/download/[1-9]\d{0,11}", texto(url)):
+        raise ErroControle("Use o link direto oficial de download do e-Aud, sem parâmetros")
+    raw = baixar(url, MAX_PDF, session)
+    capa, _ = extrair_pdf(raw, 1, 1)
+    trecho, total = extrair_pdf(raw, primeira, ultima)
+    return capa, trecho, total
+
+
 def main():
     hoje = dt.date.today()
     inicio = hoje - dt.timedelta(days=90)
