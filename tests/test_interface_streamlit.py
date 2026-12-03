@@ -74,3 +74,23 @@ class TestInterface(unittest.TestCase):
             self.assertEqual(len(at.exception),0)
             self.assertEqual(at.selectbox(key="fg_ci_grupo").value,"TCU e CGU")
             self.assertFalse(any(x.key=="fg_ci_registro" for x in at.selectbox))
+
+    def test_previa_controle_teor(self):
+        import central_inteligencia as core
+        t1={"fonte":"TCU","ID controle":"t1","Título":"Acórdão primeiro","Link":"https://www.tcu.gov.br/","Score":1,"Sumário":"Sumário original de teste"}
+        t2={"fonte":"TCU","ID controle":"t2","Título":"Acórdão segundo","Link":"https://www.tcu.gov.br/","Score":1,"Decisão (trecho)":"Determinação original de teste"}
+        c={"fonte":"CGU","ID controle":"c1","Título":"Relatório teste","Link":"https://eaud.cgu.gov.br/relatorios","Score":0,"Tipo de evidência":"Somente metadados"}
+        script="import pandas as pd\nimport tab_inteligencia\nimport dou\ntab_inteligencia.render(pd.DataFrame(columns=dou.COLUNAS),[],[])"
+        with patch("controle.coletar_tcu_preferencial",return_value=([t1,t2],[],"TCU simulado")),patch("controle.coletar_cgu",return_value=([c],[],"CGU simulada")):
+            at=AppTest.from_string(script,default_timeout=30)
+            at.run()
+            at.button(key="fg_ci_controle").click().run()
+            self.assertEqual(len(at.exception),0,[str(e.value) for e in at.exception])
+            at.selectbox(key="fg_ci_prev_doc").set_value(core.identificador(t2)).run()
+            self.assertTrue(any(x.value=="Determinação original de teste" for x in at.text))
+            at.button(key="fg_ci_prev_revisar").click().run()
+            self.assertEqual(len(at.exception),0,[str(e.value) for e in at.exception])
+            self.assertEqual(at.selectbox(key="fg_ci_registro").value,core.identificador(t2))
+            at.radio(key="fg_ci_prev_fonte").set_value("CGU").run()
+            self.assertEqual(len(at.exception),0)
+            self.assertTrue(any("apenas dados de identificação" in x.value for x in at.warning))
