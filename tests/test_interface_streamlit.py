@@ -1,0 +1,48 @@
+"""Smoke tests Streamlit: interface real, serviços externos simulados."""
+import unittest
+from unittest.mock import patch
+import pandas as pd
+from streamlit.testing.v1 import AppTest
+import dou
+import controle
+import camara_dados
+
+class TestInterface(unittest.TestCase):
+    def test_login_e_abas(self):
+        with patch("dou.coletar_dou", side_effect=lambda *a,**k:(pd.DataFrame(columns=dou.COLUNAS),["Fonte simulada indisponível"])):
+            at=AppTest.from_file("fiscalizagov.py",default_timeout=60)
+            at.secrets["auth"]={"senha":"teste-local-sem-credencial"}
+            at.run()
+            self.assertEqual(len(at.exception),0)
+            self.assertEqual(len(at.tabs),0)
+            at.text_input[0].set_value("teste-local-sem-credencial")
+            at.button[0].click().run()
+            self.assertEqual(len(at.exception),0,[str(e.value) for e in at.exception])
+            self.assertIn("🧠 Central de inteligência",[t.label for t in at.tabs])
+            self.assertIn("🗂️ Investigações",[t.label for t in at.tabs])
+            self.assertIn("🏛️ Câmara dos Deputados",[t.label for t in at.tabs])
+
+    def test_central_registra_caso(self):
+        item={"fonte":"TCU","ID controle":"teste","Título":"Documento de teste","Link":"https://www.tcu.gov.br/","Score":1,"Data":"01/12/2026","Tipo de evidência":"Trecho oficial","Decisão (trecho)":"Texto de teste"}
+        script="import pandas as pd\nimport tab_inteligencia\nimport dou\ntab_inteligencia.render(pd.DataFrame(columns=dou.COLUNAS),[],[])"
+        with patch("controle.coletar_tcu_preferencial",return_value=([item],[],"TCU simulado")),patch("controle.coletar_cgu",return_value=([],[],"CGU simulada")):
+            at=AppTest.from_string(script,default_timeout=30)
+            at.secrets["auth"]={"senha":"teste"}
+            at.run()
+            self.assertEqual(len(at.exception),0)
+            at.button(key="fg_ci_controle").click().run()
+            self.assertEqual(len(at.exception),0,[str(e.value) for e in at.exception])
+            at.button(key="fg_ci_caderno_salvar").click().run()
+            self.assertEqual(len(at.exception),0)
+            self.assertEqual(len(at.session_state["fg_caderno_casos"]),1)
+
+    def test_camara_detalhe(self):
+        row={"id":"123","sigla":"RIC","numero":"1","ano":"2026","ementa":"Exemplo","Link":camara_dados.ficha(123)}
+        with patch("camara_dados.proposicoes",return_value=([row],[])),patch("camara_dados.detalhe",return_value={"statusProposicao":{"descricaoSituacao":"Exemplo"}}),patch("camara_dados.documentos",return_value=([],[])):
+            at=AppTest.from_string("import tab_legislativo\ntab_legislativo.render()",default_timeout=30)
+            at.run()
+            self.assertEqual(len(at.exception),0)
+            at.button(key="fg_leg_consultar").click().run()
+            self.assertEqual(len(at.exception),0)
+            at.button(key="fg_leg_detalhe").click().run()
+            self.assertEqual(len(at.exception),0,[str(e.value) for e in at.exception])
