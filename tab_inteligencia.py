@@ -13,6 +13,17 @@ import tab_caderno
 
 PREFIX = "fg_ci_"
 
+GRUPOS = {"Todas": None, "TCU e CGU": ("TCU", "CGU"), "TCU": ("TCU",), "CGU": ("CGU",),
+          "DOU": ("DOU",), "PNCP": ("PNCP contratos", "PNCP contratações diretas"),
+          "MPF e imprensa": ("MPF", "Imprensa", "Imprensa pública")}
+
+
+def focar(grupo):
+    # Chamado antes de instanciar os widgets de resultado nesta execução.
+    st.session_state[PREFIX+"grupo"] = grupo
+    st.session_state[PREFIX+"busca"] = ""
+    st.session_state.pop(PREFIX+"registro", None)
+
 
 def render(dou_rank, dou_erros, dou_datas):
     st.subheader("Central de inteligência e fiscalização")
@@ -45,15 +56,45 @@ def render(dou_rank, dou_erros, dou_datas):
                 except Exception:
                     falhas.append(nome + ": falha de coleta")
         st.session_state[PREFIX+"pncp"] = (data, grupos, falhas)
+        focar("PNCP")
     st.markdown("#### TCU e CGU — relatórios e julgados")
     st.caption("O CSV oficial do TCU é a rota preferencial e informa a data da sessão. O índice CGU é mensal; não substitui a leitura do e-Aud.")
     dias = st.selectbox("Janela de consulta de controle", [7, 30, 90], index=1, key=PREFIX+"controle_dias")
     hoje = dou.hoje_brasilia()
     if st.button("Consultar TCU e CGU", key=PREFIX+"controle"):
         with st.spinner("Consultando fontes oficiais..."):
-            t, et, ct = controle.coletar_tcu_preferencial(hoje-dt.timedelta(days=dias-1), hoje)
-            c, ec, cc = controle.coletar_cgu(hoje-dt.timedelta(days=dias-1), hoje)
+            inicio = hoje-dt.timedelta(days=dias-1)
+            try:
+                t, et, ct = controle.coletar_tcu_preferencial(inicio, hoje)
+            except Exception:
+                t, et, ct = [], ["TCU: falha inesperada na coleta"], "TCU: consulta incompleta."
+            try:
+                c, ec, cc = controle.coletar_cgu(inicio, hoje)
+            except Exception:
+                c, ec, cc = [], ["CGU: falha inesperada na coleta"], "CGU: consulta incompleta."
         st.session_state[PREFIX+"controle_cache"] = (hoje, dias, t+c, et+ec, [ct,cc])
+        focar("TCU e CGU")
+    resultado_controle = st.session_state.get(PREFIX+"controle_cache")
+    if resultado_controle and resultado_controle[:2] == (hoje, dias):
+        linhas = resultado_controle[2]
+        n_tcu = sum(x["fonte"] == "TCU" for x in linhas)
+        n_cgu = sum(x["fonte"] == "CGU" for x in linhas)
+        col_tcu, col_cgu = st.columns(2)
+        col_tcu.metric("Acórdãos TCU retornados", n_tcu)
+        col_cgu.metric("Relatórios CGU retornados", n_cgu)
+        for info in resultado_controle[4]:
+            st.caption(info)
+        if resultado_controle[3]:
+            st.warning("; ".join(resultado_controle[3]))
+        if not n_tcu or not n_cgu:
+            st.info("Se uma fonte retornou zero registros, confira a cobertura acima e experimente a janela de 90 dias. Zero não comprova ausência de documentos.")
+        if linhas:
+            st.dataframe([{"Fonte":x["fonte"], "Data":x.get("Data",""), "Documento":x.get("Título",""),
+                           "Órgão":x.get("Órgão",""), "ID":x.get("ID controle","")} for x in linhas],
+                         hide_index=True, use_container_width=True)
+            st.caption("A lista abaixo, em Registros para revisão, abre o documento selecionado. A consulta já prioriza TCU e CGU.")
+    else:
+        st.caption("TCU e CGU ainda não consultados para esta janela.")
     st.link_button("Baixar arquivos oficiais de acórdãos TCU", controle.TCU_CATALOGO)
     st.caption("A consulta baixa o CSV oficial; a importação manual também está disponível. A consulta é local ao servidor da aplicação e não usa IA.")
     csv_tcu = st.file_uploader("CSV oficial TCU (limite do servidor Streamlit)", type=["csv"], key=PREFIX+"tcu_csv")
@@ -67,6 +108,7 @@ def render(dou_rank, dou_erros, dou_datas):
             finally:
                 stream.detach()
             st.session_state[PREFIX+"tcu_csv_result"] = (hoje, dias, acs, cobertura)
+            focar("TCU")
         except (controle.ErroControle, UnicodeError) as e:
             st.warning(str(e))
     st.markdown("#### MPF e imprensa — pistas documentais")
@@ -77,6 +119,7 @@ def render(dou_rank, dou_erros, dou_datas):
             ni,nf=noticias.janela(hoje,dias_noticias)
             itens,erros,infos=noticias.coletar(ni,nf)
         st.session_state[PREFIX+"not_cache"]=(hoje,dias_noticias,itens,erros,infos)
+        focar("MPF e imprensa")
     registros = []
     csv_res = st.session_state.get(PREFIX+"tcu_csv_result")
     if csv_res and csv_res[:2] == (hoje,dias):
@@ -86,13 +129,7 @@ def render(dou_rank, dou_erros, dou_datas):
     if ctl and ctl[:2] == (hoje, dias):
         ids_csv = {x.get("ID controle") for x in registros if x["fonte"] == "TCU"}
         registros.extend(x for x in ctl[2] if x["fonte"] != "TCU" or x.get("ID controle") not in ids_csv)
-        for mensagem in ctl[4]:
-            st.caption(mensagem)
-        if ctl[3]:
-            st.warning("; ".join(ctl[3]))
-        st.caption(f"TCU/CGU: {len(ctl[2])} registros no recorte consultado.")
-    else:
-        st.caption("TCU e CGU ainda não consultados para esta janela.")
+
     if not dou_rank.empty:
         d = dou_rank[dou_rank["Score"] >= 35].head(30)
         registros.extend(radar_ia.registro(r, "DOU", radar_ia.DOU_CAMPOS) for _,r in d.iterrows())
@@ -119,15 +156,15 @@ def render(dou_rank, dou_erros, dou_datas):
             registros.append(item)
         st.caption(f"{len(not_cache[2])} pistas no recorte.")
     mapa = {core.identificador(x):x for x in registros}
-    if not mapa:
-        st.info("Nenhum registro selecionado. Confira a cobertura e consulte o PNCP.")
-        return
-    fontes = sorted({x["fonte"] for x in mapa.values()})
-    fontes_sel = st.multiselect("Fontes", fontes, default=fontes, key=PREFIX+"fontes")
+    st.markdown("#### Registros para revisão")
+    grupo = st.selectbox("Fonte dos registros", list(GRUPOS), key=PREFIX+"grupo")
+    fontes_sel = GRUPOS[grupo]
+    st.caption(" | ".join(f"{fonte}: {sum(x['fonte']==fonte for x in mapa.values())}" for fonte in sorted({x["fonte"] for x in mapa.values()})) or "Nenhum registro carregado.")
     busca = st.text_input("Filtrar por órgão, assunto, processo ou UF", key=PREFIX+"busca")
     termos = [controle.normalizar(t) for t in busca.split() if controle.normalizar(t)]
-    ids = [k for k,x in mapa.items() if x["fonte"] in fontes_sel and all(t in controle.normalizar(" ".join(str(v) for v in x.values())) for t in termos)]
+    ids = [k for k,x in mapa.items() if (fontes_sel is None or x["fonte"] in fontes_sel) and all(t in controle.normalizar(" ".join(str(v) for v in x.values())) for t in termos)]
     if not ids:
+        st.info("Nenhum registro para esta fonte e filtro. Confira os resultados da consulta acima ou mude a fonte. O DOU não substitui automaticamente TCU/CGU.")
         return
     st.metric("Registros disponíveis para revisão", len(ids))
     def rotulo(k):
