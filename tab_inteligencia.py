@@ -25,6 +25,53 @@ def focar(grupo):
     st.session_state.pop(PREFIX+"registro", None)
 
 
+def previa_controle(linhas):
+    """Mostra conteúdo já coletado; não inventa resumos nem chama a IA."""
+    fonte = st.radio("Documentos de controle", ["TCU", "CGU"], horizontal=True, key=PREFIX+"prev_fonte")
+    termo = st.text_input("Buscar no conteúdo, órgão ou número do documento", key=PREFIX+"prev_busca")
+    termos = [controle.normalizar(v) for v in termo.split() if controle.normalizar(v)]
+    filtrados = [x for x in linhas if x["fonte"] == fonte and
+                 all(v in controle.normalizar(" ".join(str(y) for y in x.values())) for v in termos)]
+    st.caption(f"{len(filtrados)} documentos de {fonte} no recorte carregado. A busca não abrange documentos fora do recorte.")
+    if not filtrados:
+        st.info("Nenhum documento desta fonte corresponde à busca.")
+        return
+    st.dataframe([{"Documento":x.get("Título",""), "Órgão":x.get("Órgão",""), "Data":x.get("Data",""),
+                   "Sumário (trecho)":x.get("Sumário") or "Não disponível no índice",
+                   "Decisão (trecho)":x.get("Decisão (trecho)") or "Não disponível no índice",
+                   "Fonte oficial":x.get("Link","")} for x in filtrados],
+                 column_config={"Fonte oficial":st.column_config.LinkColumn("Fonte oficial",display_text="Abrir"),
+                                "Sumário (trecho)":st.column_config.TextColumn("Sumário (trecho)",width="large"),
+                                "Decisão (trecho)":st.column_config.TextColumn("Decisão (trecho)",width="large")},
+                 hide_index=True, use_container_width=True)
+    mapa = {core.identificador(x):x for x in filtrados}
+    escolhido = st.selectbox("Ler conteúdo do documento",list(mapa),format_func=lambda k:mapa[k].get("Título") or mapa[k].get("ID controle",""),key=PREFIX+"prev_doc")
+    item = mapa[escolhido]
+    st.markdown("**" + item.get("Título","Documento") + "**")
+    st.caption(" | ".join(str(item[k]) for k in ("Órgão","Processo","Relator","Data","Situação") if item.get(k)))
+    if item.get("Sumário"):
+        st.markdown("**Sumário oficial (trecho)**")
+        st.text(item["Sumário"])
+    if item.get("Decisão (trecho)"):
+        st.markdown("**Decisão ou acórdão (trecho da base oficial)**")
+        st.text(item["Decisão (trecho)"])
+    if item.get("Recursos (campo da base)"):
+        st.markdown("**Recursos registrados na base**")
+        st.text(item["Recursos (campo da base)"])
+    if not (item.get("Sumário") or item.get("Decisão (trecho)")):
+        st.warning("A fonte retornou apenas dados de identificação. Não é possível conhecer os achados sem consultar o documento.")
+    if fonte == "CGU":
+        st.caption("ID da tarefa: "+str(item.get("ID controle",""))+". Localize pelo título ou órgão no e-Aud, baixe o PDF e anexe na revisão abaixo.")
+    else:
+        st.caption("Trechos limitados da base oficial; não equivalem ao inteiro teor. Confira relatório, voto, dispositivo e recursos na fonte.")
+    if core.link_valido(item.get("Link")):
+        st.link_button("Abrir documento ou portal oficial",item["Link"])
+    if st.button("Selecionar este documento para análise e minuta",key=PREFIX+"prev_revisar"):
+        focar(fonte)
+        st.session_state[PREFIX+"registro"]=escolhido
+        st.success("Documento selecionado em Registros para revisão, abaixo. Nenhuma chamada paga realizada.")
+
+
 def render(dou_rank, dou_erros, dou_datas):
     st.subheader("Central de inteligência e fiscalização")
     st.caption("Triagem integrada, evidências e minutas preliminares. Score é sinal para revisão, não prova de irregularidade.")
@@ -89,10 +136,7 @@ def render(dou_rank, dou_erros, dou_datas):
         if not n_tcu or not n_cgu:
             st.info("Se uma fonte retornou zero registros, confira a cobertura acima e experimente a janela de 90 dias. Zero não comprova ausência de documentos.")
         if linhas:
-            st.dataframe([{"Fonte":x["fonte"], "Data":x.get("Data",""), "Documento":x.get("Título",""),
-                           "Órgão":x.get("Órgão",""), "ID":x.get("ID controle","")} for x in linhas],
-                         hide_index=True, use_container_width=True)
-            st.caption("A lista abaixo, em Registros para revisão, abre o documento selecionado. A consulta já prioriza TCU e CGU.")
+            previa_controle(linhas)
     else:
         st.caption("TCU e CGU ainda não consultados para esta janela.")
     st.link_button("Baixar arquivos oficiais de acórdãos TCU", controle.TCU_CATALOGO)
