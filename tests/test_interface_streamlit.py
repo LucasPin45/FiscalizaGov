@@ -1,5 +1,6 @@
 """Smoke tests Streamlit: interface real, serviços externos simulados."""
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 import pandas as pd
 from streamlit.testing.v1 import AppTest
@@ -10,7 +11,7 @@ import camara_dados
 class TestInterface(unittest.TestCase):
     def test_login_e_abas(self):
         with patch("dou.coletar_dou", side_effect=lambda *a,**k:(pd.DataFrame(columns=dou.COLUNAS),["Fonte simulada indisponível"])):
-            at=AppTest.from_file("fiscalizagov.py",default_timeout=60)
+            at=AppTest.from_file(str(Path(__file__).resolve().parents[1] / "fiscalizagov.py"),default_timeout=60)
             at.secrets["auth"]={"senha":"teste-local-sem-credencial"}
             at.run()
             self.assertEqual(len(at.exception),0)
