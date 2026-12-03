@@ -77,3 +77,14 @@ class TestControle(unittest.TestCase):
             self.assertEqual(len(erros),2)
             self.assertIn("API parcial",cobertura)
             api.assert_called_once()
+
+    def test_pdf_cgu_rota_publica(self):
+        from unittest.mock import patch
+        url=controle.url_pdf_cgu("1168801")
+        self.assertEqual(url,"https://eaud.cgu.gov.br/relatorios/download/1168801")
+        with patch("controle.baixar",return_value=b"%PDF-teste") as baixar, patch("controle.extrair_pdf",side_effect=[("Capa",12),("Trecho",12)]):
+            self.assertEqual(controle.ler_pdf_cgu(url,3,4),("Capa","Trecho",12))
+            baixar.assert_called_once_with(url,controle.MAX_PDF,None)
+        for invalido in ("https://eaud.cgu.gov.br/relatorios/download/123?x=1","https://eaud.cgu.gov.br.exemplo.com/relatorios/download/123","https://eaud.cgu.gov.br/api/auth/tarefa"):
+            with self.assertRaises(controle.ErroControle):
+                controle.ler_pdf_cgu(invalido)

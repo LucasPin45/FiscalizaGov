@@ -232,6 +232,39 @@ def render(dou_rank, dou_erros, dou_datas):
             except controle.ErroControle as e:
                 st.session_state.pop(PREFIX+"trecho_"+escolhido, None)
                 st.warning(str(e))
+
+        if item["fonte"] == "CGU":
+            st.markdown("**Consultar conteúdo público do relatório CGU**")
+            st.caption("O identificador da tarefa é um candidato a download, não uma associação confirmada. Confira a capa e o número do relatório antes de utilizar.")
+            try:
+                candidato = controle.url_pdf_cgu(item.get("ID controle"))
+            except controle.ErroControle:
+                candidato = ""
+            url = st.text_input("Link de download oficial e-Aud (pode substituir pelo link correto)", value=candidato, key=PREFIX+"cgu_url_"+escolhido)
+            if st.button("Buscar PDF público da CGU e extrair páginas", key=PREFIX+"cgu_buscar_"+escolhido):
+                st.session_state.pop(PREFIX+"cgu_pdf_"+escolhido,None)
+                with st.spinner("Consultando PDF público..."):
+                    try:
+                        capa, trecho_cgu, total_cgu = controle.ler_pdf_cgu(url,int(primeira),int(ultima))
+                        st.session_state[PREFIX+"cgu_pdf_"+escolhido]=(url,int(primeira),int(ultima),capa,trecho_cgu,total_cgu)
+                    except controle.ErroControle as e:
+                        st.warning("PDF não lido: "+str(e)+". Localize o relatório no e-Aud e use o link correto ou anexe o arquivo.")
+            pdf_cgu=st.session_state.get(PREFIX+"cgu_pdf_"+escolhido)
+            if pdf_cgu and pdf_cgu[:3]==(url,int(primeira),int(ultima)):
+                _,_,_,capa,trecho_cgu,total_cgu=pdf_cgu
+                st.caption("Capa do PDF retornado (trecho)")
+                st.text(capa)
+                st.caption(f"Páginas selecionadas de {total_cgu} (trecho)")
+                st.text(trecho_cgu)
+                st.link_button("Abrir PDF retornado",url)
+                confirma = core.identificador({"url":url,"capa":capa,"trecho":trecho_cgu,"p1":int(primeira),"p2":int(ultima)})
+                if st.checkbox("Conferi a identidade do relatório pela capa e pelo documento oficial", key=PREFIX+"cgu_ok_"+escolhido+"_"+confirma):
+                    item["Trecho PDF CGU"] = trecho_cgu
+                    item["Páginas totais PDF"] = total_cgu
+                    item["Link PDF CGU"] = url
+                    item["Link"] = url
+                    item["Tipo de evidência"] = "Trecho de PDF público CGU; identidade conferida pelo operador; inteiro teor a verificar"
+                    escolhido = core.identificador(item)
         if PREFIX+"trecho_"+escolhido in st.session_state:
             trecho,total = st.session_state[PREFIX+"trecho_"+escolhido]
             item["Trecho PDF fornecido pelo usuário"] = trecho
