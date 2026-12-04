@@ -29,7 +29,7 @@ jobs:
           python-version: "3.11"
           cache: pip
 
-      - run: pip install requests pandas tzdata
+      - run: pip install -c requirements.txt requests pandas tzdata
 
       - name: Gerar resumos de viagens (baixa ~125 a 157 MB por ano)
         env:

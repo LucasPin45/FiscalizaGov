@@ -1,8 +1,10 @@
-streamlit
-requests
-pandas
-xlsxwriter
-tzdata
-python-docx
-pypdf
-cryptography
+# Faixas compatíveis: aceitam correções, mas bloqueiam a próxima versão maior (que pode quebrar o app).
+# Os workflows de coleta usam este arquivo como constraints (pip install -c requirements.txt ...).
+streamlit>=1.52,<2
+requests>=2.32,<3
+pandas>=2.2,<4
+xlsxwriter>=3.2,<4
+tzdata>=2024.1
+python-docx>=1.1,<2
+pypdf>=5,<7
+cryptography>=43,<51
