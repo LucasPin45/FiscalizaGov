@@ -90,7 +90,7 @@ def _grafico_por_dia(mov: pd.DataFrame) -> None:
         x=alt.X("dia:T", title=None, axis=alt.Axis(format="%d/%m")), y=alt.Y("Quantidade:Q", title="Movimentações"),
         color=alt.Color("Ação:N", scale=alt.Scale(domain=["Nomeação", "Exoneração"], range=["#2e7d32", "#d32f2f"])),
         tooltip=["dia:T", "Ação:N", "Quantidade:Q"]).properties(height=220)
-    st.altair_chart(ch, use_container_width=True)
+    st.altair_chart(ch, width="stretch")
 
 
 def render() -> None:

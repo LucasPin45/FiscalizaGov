@@ -124,7 +124,7 @@ def executar(data, data_pncp=None):
     enviar(f"FiscalizaGov IA — DOU {data:%d/%m/%Y} / PNCP {data_pncp:%d/%m/%Y}\n"
            f"{len(achados)} registros novos ou alterados selecionados (sujeito à cobertura do histórico). "
            + ("Cobertura parcial: " + "; ".join(falhas) if falhas else "Fontes consultadas sem erro reportado.")
-           + "\n" + cobertura_tcu + "\n" + cobertura_cgu
+           + "\n" + cobertura_tcu + "\n" + cobertura_cgu + "\n" + noticias.AVISO_MPF
            + "\nSeleção limitada; decisões e relatórios devem ser verificados. Confira competência federal.", token, chat)
     # Até duas pistas, priorizando uma institucional e uma jornalística, quando disponíveis.
     clipping = [x for x in clipping if not historico.enviado(x,"noticia")]

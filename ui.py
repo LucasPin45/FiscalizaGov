@@ -264,9 +264,9 @@ def botoes_download(df: pd.DataFrame, nome: str, key: str) -> None:
     c1, c2 = st.columns(2)
     c1.download_button("⬇️ Excel", to_xlsx_bytes(df, "DOU"), file_name=f"{nome}.xlsx", key=f"{key}_x",
                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                       use_container_width=True)
+                       width="stretch")
     c2.download_button("⬇️ CSV", to_csv_bytes(df), file_name=f"{nome}.csv", key=f"{key}_c",
-                       mime="text/csv", use_container_width=True)
+                       mime="text/csv", width="stretch")
 
 
 def fmt_data(d: dt.date) -> str:
