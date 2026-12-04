@@ -12,7 +12,7 @@ REGRAS = (
 )
 COMPILADAS = [(nome,re.compile(padrao,re.I)) for nome,padrao in REGRAS]
 CAMPOS = ("Sumário","Decisão (trecho)","Trecho PDF CGU","Trecho PDF fornecido pelo usuário")
-VALOR = re.compile(r"R\$\s*\d[\d.,]*(?:\s+(?:milh[ãa]o|milh[õo]es|bilh[ãa]o|bilh[õo]es|mil)\b)?",re.I)
+VALOR = re.compile(r"R\$\s*\d+(?:[.,]\d+)*(?:\s+(?:milh[ãa]o|milh[õo]es|bilh[ãa]o|bilh[õo]es|mil)\b)?",re.I)
 
 def recorte(texto, match, raio=135):
     a,b=max(0,match.start()-raio),min(len(texto),match.end()+raio)
