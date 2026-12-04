@@ -27,6 +27,27 @@ class TestNoticias(unittest.TestCase):
     def test_data_sem_fuso(self):
         self.assertIsNone(noticias.data_publicacao("2026-12-01T12:00:00"))
 
+    def test_g1_data_utc_com_menos_zero(self):
+        d = noticias.data_publicacao("Fri, 04 Dec 2026 14:11:50 -0000")
+        self.assertEqual(d.isoformat(), "2026-12-04T11:11:50-03:00")
+        self.assertIsNone(noticias.data_publicacao("Fri, 04 Dec 2026 14:11:50"))   # sem fuso nenhum: segue descartada
+
+    def test_folha_link_do_redirecionador(self):
+        real = "https://www1.folha.uol.com.br/poder/2026/12/materia.shtml"
+        url = "https://redir.folha.com.br/redir/online/poder/rss091/*" + real
+        self.assertEqual(noticias.link_original(url, "folha.uol.com.br"), real)
+        # o destino também passa pela checagem de domínio: redirecionador para site de terceiros é recusado
+        self.assertEqual(noticias.link_original("https://redir.folha.com.br/redir/x/*https://exemplo.com/a", "folha.uol.com.br"), "")
+        self.assertEqual(noticias.link_original("https://redir.folha.com.br/redir/x", "folha.uol.com.br"), "")
+
+    def test_folha_feed_completo(self):
+        raw = ('<rss version="0.91"><channel><item><title>Governo federal revisa contrato</title>'
+               '<link>https://redir.folha.com.br/redir/online/poder/rss091/*https://www1.folha.uol.com.br/poder/2026/12/a.shtml</link>'
+               '<description>Licitação do ministério</description><pubDate>01 Dec 2026 10:00:00 -0300</pubDate></item></channel></rss>').encode()
+        fonte = ("Folha — Poder", "Imprensa", "folha.uol.com.br", "x")
+        itens, _ = noticias.ler_feed(raw, fonte, D - dt.timedelta(days=1), D)
+        self.assertEqual([i["Link"] for i in itens], ["https://www1.folha.uol.com.br/poder/2026/12/a.shtml"])
+
     def test_xml_nao_valido(self):
         with self.assertRaises(noticias.ErroNoticias):
             noticias.ler_feed(b"<html/>",F,D-dt.timedelta(days=1),D)

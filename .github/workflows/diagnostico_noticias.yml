@@ -23,6 +23,3 @@ jobs:
           python-version: '3.11'
       - run: pip install -c requirements.txt requests tzdata
       - run: python noticias.py
-      - if: always()
-        run: python diagnostico_feeds.py
-        continue-on-error: true

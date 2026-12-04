@@ -48,7 +48,22 @@ def normalizar(texto):
     return unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode().lower()
 
 
+def _desembrulhar_redirecionador(url):
+    """Folha entrega redir.folha.com.br/redir/...*https://www1.folha.uol.com.br/...; usa o endereço final, que passa
+    pela mesma checagem de domínio. Qualquer outro link segue intacto."""
+    try:
+        p = urlsplit(url.strip())
+    except ValueError:
+        return url
+    if p.hostname == "redir.folha.com.br" and "/*" in p.path:
+        alvo = url.strip().split("/*", 1)[1]
+        if alvo.startswith(("https://", "http://")):
+            return alvo
+    return url
+
+
 def link_original(url, dominio):
+    url = _desembrulhar_redirecionador(url)
     try:
         p = urlsplit(url.strip())
         host = p.hostname or ""
@@ -64,6 +79,10 @@ def link_original(url, dominio):
 def data_publicacao(valor):
     try:
         d = parsedate_to_datetime(valor)
+        # "-0000" é fuso desconhecido na RFC 2822, mas o G1 o usa para UTC (conferido contra a Folha, com -0300).
+        # Só esse sufixo explícito é aceito; datas sem nenhum fuso continuam descartadas.
+        if d is not None and d.tzinfo is None and valor.strip().endswith("-0000"):
+            d = d.replace(tzinfo=dt.timezone.utc)
     except (TypeError, ValueError, OverflowError):
         try:
             d = dt.datetime.fromisoformat(valor.replace("Z","+00:00"))
