@@ -15,8 +15,6 @@ BR = ZoneInfo("America/Sao_Paulo")
 MAX_FEED = 3 * 1024 * 1024
 # Candidatos documentados; o diagnóstico verifica se cada endereço entrega RSS/Atom.
 FONTES = [
-    ("MPF — investigação", "MPF", "mpf.mp.br", "https://www.mpf.mp.br/search_rss?Subject=Investiga%C3%A7%C3%A3o&sort_on=Date&sort_order=reverse"),
-    ("MPF — ação civil pública", "MPF", "mpf.mp.br", "https://www.mpf.mp.br/search_rss?Subject=A%C3%A7%C3%A3o+Civil+P%C3%BAblica&sort_on=Date&sort_order=reverse"),
     ("Agência Brasil — política", "Imprensa pública", "ebc.com.br", "https://agenciabrasil.ebc.com.br/rss/politica/feed.xml"),
     ("Agência Brasil — economia", "Imprensa pública", "ebc.com.br", "https://agenciabrasil.ebc.com.br/rss/economia/feed.xml"),
     ("G1 — política", "Imprensa", "globo.com", "https://g1.globo.com/rss/g1/politica/"),
@@ -24,6 +22,10 @@ FONTES = [
     ("CNN Brasil", "Imprensa", "cnnbrasil.com.br", "https://admin.cnnbrasil.com.br/feed/"),
     ("Gazeta do Povo", "Imprensa", "gazetadopovo.com.br", "https://www.gazetadopovo.com.br/feed/rss/ultimas-noticias.xml"),
 ]
+
+
+# O portal do MPF foi refeito e os RSS antigos retornam HTTP 500/404 (conferido em 04/12/2026): fonte suspensa.
+AVISO_MPF = "MPF: cobertura suspensa (RSS do portal indisponível); comunicados do MPF não entram no clipping."
 
 
 class ErroNoticias(RuntimeError):

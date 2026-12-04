@@ -48,6 +48,10 @@ class TestNoticias(unittest.TestCase):
         itens, _ = noticias.ler_feed(raw, fonte, D - dt.timedelta(days=1), D)
         self.assertEqual([i["Link"] for i in itens], ["https://www1.folha.uol.com.br/poder/2026/12/a.shtml"])
 
+    def test_fontes_sem_mpf_e_aviso(self):
+        self.assertFalse([f for f in noticias.FONTES if f[1] == "MPF"])
+        self.assertIn("suspensa", noticias.AVISO_MPF)
+
     def test_xml_nao_valido(self):
         with self.assertRaises(noticias.ErroNoticias):
             noticias.ler_feed(b"<html/>",F,D-dt.timedelta(days=1),D)
