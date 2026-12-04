@@ -5,7 +5,7 @@ import math
 import os
 import sys
 
-import requests
+import telegram_entrega
 
 import analise_ia
 import dou
@@ -70,7 +70,7 @@ def coletar(data, data_pncp=None):
             df, erros = coleta()
             if erros:
                 falhas.append(nome + ": coleta parcial/indisponível")
-                print(nome + ": " + "; ".join(str(e)[:180] for e in erros)[:900])
+                print(nome + ": coleta parcial; quantidade de avisos=" + str(len(erros)))
             if df.empty:
                 continue
             classificados = avaliar(df)
@@ -83,15 +83,10 @@ def coletar(data, data_pncp=None):
     return selecionar(grupos), falhas
 
 def enviar(texto, token, chat):
-    # Texto simples para impedir HTML/Markdown injetado. Sem log de resposta.
-    try:
-        r = requests.post("https://api.telegram.org/bot" + token + "/sendMessage",
-                          json={"chat_id": chat, "text": texto[:3900],
-                                "disable_web_page_preview": True}, timeout=20)
-        if r.status_code != 200 or not r.json().get("ok"):
-            raise RuntimeError("Falha no envio Telegram")
-    except (requests.RequestException, ValueError):
-        raise RuntimeError("Falha no envio Telegram") from None
+    return telegram_entrega.enviar(token,chat,texto)
+
+class EnvioInterrompido(RuntimeError):
+    pass
 
 def executar(data, data_pncp=None):
     data_pncp = data_pncp or data
@@ -121,61 +116,94 @@ def executar(data, data_pncp=None):
     # Clipping em separado: não reduz as cinco vagas do radar documental nem gera gasto de IA.
     novos = lambda grupo: [x for x in grupo if not historico.enviado(x,"documento")]
     achados = selecionar([novos(tcu)[:2], novos(cgu)[:2], novos(achados)])
-    enviar(f"FiscalizaGov IA — DOU {data:%d/%m/%Y} / PNCP {data_pncp:%d/%m/%Y}\n"
-           f"{len(achados)} registros novos ou alterados selecionados (sujeito à cobertura do histórico). "
-           + ("Cobertura parcial: " + "; ".join(falhas) if falhas else "Fontes consultadas sem erro reportado.")
-           + "\n" + cobertura_tcu + "\n" + cobertura_cgu
-           + "\nSeleção limitada; decisões e relatórios devem ser verificados. Confira competência federal.", token, chat)
-    # Até duas pistas, priorizando uma institucional e uma jornalística, quando disponíveis.
-    clipping = [x for x in clipping if not historico.enviado(x,"noticia")]
-    pistas = selecionar([[x for x in clipping if x["fonte"]=="MPF"],[x for x in clipping if x["fonte"]!="MPF"]],2)
-    for item in pistas:
-        conexoes = noticias.cruzar(item,documentos)
-        mensagem = ("FiscalizaGov — pista para verificação (sem conclusão de mérito)\n"
-                   + item["Veículo"] + " | " + item["Data"] + "\n" + item["Título"] + "\n" + item["Link"]
-                   + "\n" + item["Tipo de evidência"] + "\n" + item["Resumo do feed"]
-                   + "\nDiligência inicial: localizar documento primário, manifestação do órgão e estágio do caso.")
-        for vinculo in conexoes:
-            mensagem += "\nPossível vínculo por identificador: " + ", ".join(vinculo["Identificadores coincidentes"]) + "\n" + vinculo["Link"]
-        enviar(mensagem,token,chat)
-        historico.registrar(item,"noticia")
+    # As três dimensões têm contadores separados, sem registrar achados.
+    cobertura_parcial = bool(falhas) or "após a última publicação" in cobertura_cgu
+    print("COLETA: " + ("parcial" if cobertura_parcial else "sem falha reportada")
+          + f"; documentos selecionados={len(achados)}; avisos={len(falhas)}")
     total_in = total_out = chamadas = tentativas = 0
     ia_indisponivel = False
-    for item in achados:
-        if item.get("Tipo de evidência", "").startswith("Somente metadados"):
-            enviar("FiscalizaGov — documento para leitura (sem conclusão de mérito)\n"
-                   + item["fonte"] + "\n" + item.get("Data", "") + " | " + item.get("Título", "")
-                   + "\n" + item.get("Link", "") + "\nLeia o inteiro teor antes de propor medida.", token, chat)
+    cont = {"gerados":0,"confirmados":0,"rejeitados":0,"indeterminados":0,
+            "convencionais":0,"convencionais_confirmados":0}
+    def entregar(tipo, texto, token, chat):
+        cont["gerados"] += 1
+        if tipo == "convencional":
+            cont["convencionais"] += 1
+        print("ALERTA: gerado; tipo=" + tipo)
+        res = enviar(texto,token,chat)
+        estado = res.get("estado")
+        if res.get("ok") is True and estado == telegram_entrega.CONFIRMADA:
+            cont["confirmados"] += 1
+            if tipo == "convencional":
+                cont["convencionais_confirmados"] += 1
+            print("TELEGRAM: confirmada_api; tipo=" + tipo)
+            return
+        if estado == telegram_entrega.REJEITADA:
+            cont["rejeitados"] += 1
+            print("TELEGRAM: rejeitada_api; tipo=" + tipo)
+        else:
+            cont["indeterminados"] += 1
+            print("TELEGRAM: indeterminada; tipo=" + tipo)
+        # Não repetir mensagem, nem pagar por análises adicionais se o canal falhou.
+        raise EnvioInterrompido("Envio não confirmado")
+    interrompido = False
+    try:
+        entregar("resumo", f"FiscalizaGov IA — DOU {data:%d/%m/%Y} / PNCP {data_pncp:%d/%m/%Y}\n"
+               f"{len(achados)} registros novos ou alterados selecionados (sujeito à cobertura do histórico). "
+               + ("Cobertura parcial: " + "; ".join(falhas) if falhas else "Fontes consultadas sem erro reportado.")
+               + "\n" + cobertura_tcu + "\n" + cobertura_cgu
+               + "\nSeleção limitada; decisões e relatórios devem ser verificados. Confira competência federal.", token, chat)
+        # Até duas pistas, priorizando uma institucional e uma jornalística, quando disponíveis.
+        clipping = [x for x in clipping if not historico.enviado(x,"noticia")]
+        pistas = selecionar([[x for x in clipping if x["fonte"]=="MPF"],[x for x in clipping if x["fonte"]!="MPF"]],2)
+        for item in pistas:
+            conexoes = noticias.cruzar(item,documentos)
+            mensagem = ("FiscalizaGov — pista para verificação (sem conclusão de mérito)\n"
+                       + item["Veículo"] + " | " + item["Data"] + "\n" + item["Título"] + "\n" + item["Link"]
+                       + "\n" + item["Tipo de evidência"] + "\n" + item["Resumo do feed"]
+                       + "\nDiligência inicial: localizar documento primário, manifestação do órgão e estágio do caso.")
+            for vinculo in conexoes:
+                mensagem += "\nPossível vínculo por identificador: " + ", ".join(vinculo["Identificadores coincidentes"]) + "\n" + vinculo["Link"]
+            entregar("noticia", mensagem,token,chat)
+            historico.registrar(item,"noticia")
+        for item in achados:
+            if item.get("Tipo de evidência", "").startswith("Somente metadados"):
+                entregar("metadados", "FiscalizaGov — documento para leitura (sem conclusão de mérito)\n"
+                       + item["fonte"] + "\n" + item.get("Data", "") + " | " + item.get("Título", "")
+                       + "\n" + item.get("Link", "") + "\nLeia o inteiro teor antes de propor medida.", token, chat)
+                historico.registrar(item,"documento")
+                continue
+            modo = "ia"
+            try:
+                if ia_indisponivel:
+                    raise analise_ia.ErroIA("IA indisponível nesta execução")
+                tentativas += 1
+                texto, uso = analise_ia.analisar(item)
+                chamadas += 1
+                total_in += uso["input_tokens"]
+                total_out += uso["output_tokens"]
+            except analise_ia.ErroIA as e:
+                if not ia_indisponivel:
+                    print("IA: resposta não concluída; fallback convencional")
+                    total_in += e.uso["input_tokens"]
+                    total_out += e.uso["output_tokens"]
+                modo = "convencional"
+                ia_indisponivel = ia_indisponivel or e.global_
+                texto = ("ALERTA CONVENCIONAL — sem análise IA.\\n" + "\\n".join(
+                    f"{k}: {item[k]}" for k in ("Órgão", "Data", "Título", "Objeto", "Valor", "Valor estimado", "Sumário", "Decisão (trecho)", "Tipo de evidência", "Pontos de atenção", "Motivos") if k in item)
+                    + "\\nNecessária revisão documental; não é comprovação de irregularidade.").replace("\\n", "\n")
+            entregar(modo, "FiscalizaGov — análise preliminar (revisão obrigatória)\n"
+                   + item["fonte"] + "\n" + item.get("Link", "") + "\n\n" + texto,
+                   token, chat)
             historico.registrar(item,"documento")
-            continue
-        try:
-            if ia_indisponivel:
-                raise analise_ia.ErroIA("IA indisponível nesta execução")
-            tentativas += 1
-            texto, uso = analise_ia.analisar(item)
-            chamadas += 1
-            total_in += uso["input_tokens"]
-            total_out += uso["output_tokens"]
-        except analise_ia.ErroIA as e:
-            if not ia_indisponivel:
-                print("IA: " + str(e))
-                falhas.append("OpenAI: análise incompleta")
-                total_in += e.uso["input_tokens"]
-                total_out += e.uso["output_tokens"]
-            ia_indisponivel = ia_indisponivel or e.global_
-            texto = ("ALERTA CONVENCIONAL — sem análise IA.\\n" + "\\n".join(
-                f"{k}: {item[k]}" for k in ("Órgão", "Data", "Título", "Objeto", "Valor", "Valor estimado", "Sumário", "Decisão (trecho)", "Tipo de evidência", "Pontos de atenção", "Motivos") if k in item)
-                + "\\nNecessária revisão documental; não é comprovação de irregularidade.").replace("\\n", "\n")
-        enviar("FiscalizaGov — análise preliminar (revisão obrigatória)\n"
-               + item["fonte"] + "\n" + item.get("Link", "") + "\n\n" + texto,
-               token, chat)
-        historico.registrar(item,"documento")
+    except EnvioInterrompido:
+        interrompido = True
+        print("TELEGRAM: execução interrompida; confira o chat antes de reexecutar.")
+    finally:
+        print(f"IA: tentativas={tentativas}; concluídas={chamadas}; tokens entrada={total_in}; saída={total_out}")
+        print("ENTREGAS: " + "; ".join(f"{k}={v}" for k,v in cont.items()))
     if historico.aviso and historico.aviso not in falhas:
         falhas.append(historico.aviso)
-    print(f"Tentativas IA: {tentativas}; chamadas concluídas: {chamadas}; tokens informados entrada: {total_in}; saída: {total_out}")
-    if falhas:
-        print("Cobertura parcial: " + "; ".join(dict.fromkeys(falhas))[:1500])
-    return 1 if falhas else 0
+    return int(cobertura_parcial or bool(falhas) or interrompido or chamadas<tentativas or cont["convencionais"]>0)
 
 def main():
     p = argparse.ArgumentParser()
