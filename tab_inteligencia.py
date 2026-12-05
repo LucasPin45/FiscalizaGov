@@ -5,6 +5,7 @@ import analise_ia
 import central_inteligencia as core
 import dou
 import controle
+import triagem_controle
 import noticias
 import pncp
 import radar_ia
@@ -32,11 +33,22 @@ def previa_controle(linhas):
     termos = [controle.normalizar(v) for v in termo.split() if controle.normalizar(v)]
     filtrados = [x for x in linhas if x["fonte"] == fonte and
                  all(v in controle.normalizar(" ".join(str(y) for y in x.values())) for v in termos)]
+    classificados = {core.identificador(x):triagem_controle.classificar(x) for x in filtrados}
+    temas = [nome for nome,_ in triagem_controle.REGRAS]
+    contagens = {nome:sum(any(e["tema"]==nome for e in ev) for ev,_ in classificados.values()) for nome in temas}
+    if fonte == "TCU":
+        st.markdown("**Triagem por assunto mencionado no documento**")
+        st.caption("A classificação local procura expressões nos trechos oficiais, inclusive em contextos de improcedência, alegações ou arquivamento. Não comprova irregularidade, dano ou descumprimento.")
+        st.dataframe([{"Tema mencionado":nome,"Documentos":contagens[nome]} for nome in temas],hide_index=True,use_container_width=True)
+        tema = st.selectbox("Filtrar por tema de controle",["Todos"]+temas,key=PREFIX+"prev_tema")
+        if tema != "Todos":
+            filtrados=[x for x in filtrados if any(e["tema"]==tema for e in classificados[core.identificador(x)][0])]
     st.caption(f"{len(filtrados)} documentos de {fonte} no recorte carregado. A busca não abrange documentos fora do recorte.")
     if not filtrados:
         st.info("Nenhum documento desta fonte corresponde à busca.")
         return
     st.dataframe([{"Documento":x.get("Título",""), "Órgão":x.get("Órgão",""), "Data":x.get("Data",""),
+                   "Temas mencionados":"; ".join(e["tema"] for e in classificados[core.identificador(x)][0]) or "Sem correspondência textual",
                    "Sumário (trecho)":x.get("Sumário") or "Não disponível no índice",
                    "Decisão (trecho)":x.get("Decisão (trecho)") or "Não disponível no índice",
                    "Fonte oficial":x.get("Link","")} for x in filtrados],
@@ -49,6 +61,15 @@ def previa_controle(linhas):
     item = mapa[escolhido]
     st.markdown("**" + item.get("Título","Documento") + "**")
     st.caption(" | ".join(str(item[k]) for k in ("Órgão","Processo","Relator","Data","Situação") if item.get(k)))
+    ev, valores = classificados[escolhido]
+    if ev or valores:
+        with st.expander("Pontos de atenção e valores mencionados — conferir contexto",expanded=True):
+            for e in ev:
+                st.caption(e["tema"]+" | "+e["campo"])
+                st.text(e["trecho"])
+            for v in valores:
+                st.caption(v["valor"]+" | "+v["campo"]+" — valor mencionado, não necessariamente dano.")
+                st.text(v["trecho"])
     if item.get("Sumário"):
         st.markdown("**Sumário oficial (trecho)**")
         st.text(item["Sumário"])
@@ -278,6 +299,17 @@ def render(dou_rank, dou_erros, dou_datas):
             st.caption(vinculo["Nota"])
             if core.link_valido(vinculo["Link"]):
                 st.link_button("Abrir documento relacionado "+str(i+1),vinculo["Link"])
+    if item["fonte"]=="CGU":
+        ev_cgu,val_cgu=triagem_controle.classificar(item)
+        if ev_cgu or val_cgu:
+            with st.expander("Temas e valores mencionados nas páginas lidas"):
+                st.caption("Menções textuais, não conclusões de auditoria; confira contexto.")
+                for e in ev_cgu:
+                    st.caption(e["tema"]+" | "+e["campo"])
+                    st.text(e["trecho"])
+                for v in val_cgu:
+                    st.caption(v["valor"]+" — valor mencionado, não necessariamente dano")
+                    st.text(v["trecho"])
     for k,v in item.items():
         if k != "Link":
             st.text(f"{k}: {v}")
