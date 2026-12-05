@@ -20,7 +20,7 @@ import os
 import sys
 from typing import Dict, List
 
-import requests
+import telegram_entrega
 
 import dou
 
@@ -39,27 +39,19 @@ def _lista_env(nome: str, padrao: List[str]) -> List[str]:
 
 
 def telegram_send(bot_token: str, chat_id: str, msg: str) -> Dict:
-    try:
-        r = requests.post(
-            f"https://api.telegram.org/bot{bot_token}/sendMessage",
-            json={
-                "chat_id": chat_id,
-                "text": msg[:LIMITE_TELEGRAM],
-                "parse_mode": "HTML",
-                "disable_web_page_preview": True,
-            },
-            timeout=15,
-        )
-        return r.json()
-    except Exception as e:
-        # nao usar str(e): a mensagem da excecao inclui a URL com o token
-        return {"ok": False, "description": type(e).__name__}
+    return telegram_entrega.enviar(bot_token,chat_id,msg,html=True)
 
 
 def _enviar_ou_falhar(bot_token: str, chat_id: str, msg: str) -> None:
+    print("ALERTA DOU: gerado")
     res = telegram_send(bot_token, chat_id, msg)
-    if not res.get("ok"):
-        raise SystemExit(f"Falha ao enviar Telegram: {res.get('description', 'erro')}")
+    if res.get("ok") is True:
+        print("TELEGRAM DOU: confirmada_api")
+        return
+    estado = ("rejeitada_api" if res.get("estado")==telegram_entrega.REJEITADA
+              else "indeterminada")
+    print("TELEGRAM DOU: "+estado, file=sys.stderr)
+    raise SystemExit("Envio DOU não confirmado; confira o chat antes de reexecutar.")
 
 
 def montar_mensagem_achados(df, data: dt.date, total_analisados: int) -> str:
@@ -98,6 +90,7 @@ def main() -> int:
 
     df, erros = dou.coletar_dou(data, secoes)
 
+    print(f"COLETA DOU: {len(df)} registros; avisos={len(erros)}; " + ("parcial" if erros else "sem falha reportada"))
     if erros:
         detalhe = "\n".join(f"• {html.escape(e)}" for e in erros)
         _enviar_ou_falhar(
@@ -107,7 +100,7 @@ def main() -> int:
             f"{detalhe}\n\n"
             "Este aviso <b>não</b> significa ausência de atos: o DOU não pôde ser lido.",
         )
-        print("Falha na coleta:", erros, file=sys.stderr)
+        print("Falha na coleta DOU; quantidade de avisos="+str(len(erros)), file=sys.stderr)
         return 1
 
     total = len(df)
