@@ -184,6 +184,18 @@ class TestRitmoRecente(unittest.TestCase):
             h = pn.atualizar_historico(q, pasta)
             self.assertIsNone(pn.ritmo_gasto_recente(h))         # só 1 dia de diferença: oscila demais
 
+    def test_historico_ignora_ponto_identico_de_fonte_parada(self):
+        base = {"asof": "2026-03-01", "asof_ms": 1_000_000_000_000, "gasto_liquidado": 10.0, "gasto_empenhado": 11.0,
+                "juros_liquidado": 1.0}
+        with tempfile.TemporaryDirectory() as pasta:
+            pn.atualizar_historico({"gasto": base, "gerado_em": "a"}, pasta)
+            parado = dict(base, asof="2026-03-05", asof_ms=base["asof_ms"] + 4 * 86400 * 1000)
+            h = pn.atualizar_historico({"gasto": parado, "gerado_em": "b"}, pasta)
+            self.assertEqual(list(h["asof"]), ["2026-03-01"])      # copia nao entra
+            novo = dict(parado, gasto_liquidado=20.0)
+            h = pn.atualizar_historico({"gasto": novo, "gerado_em": "c"}, pasta)
+            self.assertEqual(list(h["asof"]), ["2026-03-01", "2026-03-05"])   # valor mudou: entra
+
     def test_html_usa_ritmo_do_painel_e_juros_por_segundo(self):
         rec = pn.ler_receitas(zip_rec(base_receitas()), 2026)
         p = pn.montar(2026, rec, None, df_orc(), dt.date(2026, 3, 1), "x")

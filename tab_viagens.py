@@ -45,7 +45,7 @@ def _barras(df, y, x, texto, altura, titulo_x, cor=COR, tooltip=None):
         y=alt.Y(f"{y}:N", sort=alt.EncodingSortField(x, order="descending"), title=None, axis=alt.Axis(labelLimit=380)),
         x=alt.X(f"{x}:Q", title=titulo_x), tooltip=tooltip or [y, texto])
     st.altair_chart((base.mark_bar(color=cor) + base.mark_text(align="left", dx=4).encode(text=f"{texto}:N"))
-                    .properties(height=altura), use_container_width=True)
+                    .properties(height=altura), width="stretch")
 
 
 def _por_orgao(orgao: pd.DataFrame, nivel: str) -> pd.DataFrame:
@@ -161,7 +161,7 @@ def render() -> None:
             x=alt.X("Mês:N", sort=MESES[1:], title=None), y=alt.Y("R$ milhões:Q", title="R$ milhões"),
             color=alt.Color("Tipo:N", scale=alt.Scale(range=[COR, "#b7791f", "#9e9e9e"])),
             tooltip=["Mês", "Tipo", alt.Tooltip("R$ milhões:Q", format=",.1f")]).properties(height=260)
-        st.altair_chart(ch, use_container_width=True)
+        st.altair_chart(ch, width="stretch")
 
         st.markdown("**Órgãos superiores que mais gastam**")
         met = st.radio("Medir por", ["Gasto total", "Diárias", "Passagens", "Número de viagens"], horizontal=True, key="vg_met")
@@ -210,7 +210,7 @@ def render() -> None:
             for c in ("% urgentes", "% internacionais", "% passagens < 5 dias"):
                 vis[c] = vis[c].map(_pct)
             vis["Viagens"] = vis["Viagens"].map(ui.fmt_num)
-            st.dataframe(vis, use_container_width=True, hide_index=True)
+            st.dataframe(vis, width="stretch", hide_index=True)
             ui.botoes_download(tab[cols], f"fiscalizagov_viagens_orgaos_{ano}", "vg_dl1")
         st.caption("⚠️ Urgente = viagem pedida com pouca antecedência. Em alguns órgãos (fiscalização, segurança, defesa) "
                    "isso é do trabalho; compare com órgãos parecidos antes de concluir.")
@@ -241,7 +241,7 @@ def render() -> None:
                 "Órgão superior": d["sup"], "Viagens": d["viagens"].astype(int), "Dias viajados": d["dias"].astype(int),
                 "% urgentes": (d["urgentes"] / d["viagens"] * 100).map(_pct),
                 "Internacionais": d["internacionais"].astype(int), "Gasto total": d["total"].map(_brl)})
-            st.dataframe(vis, use_container_width=True, hide_index=True)
+            st.dataframe(vis, width="stretch", hide_index=True)
             if idx:
                 ref = str(meta_c.get("referencia", ""))
                 ref_txt = f"{ref[4:6]}/{ref[:4]}" if len(ref) == 6 else "—"

@@ -78,7 +78,7 @@ def render():
     hoje=dou.hoje_brasilia()
     st.dataframe([{"Caso":c["titulo"],"Órgão":c["orgao"],"Situação":c["estado"],"Instrumento":c["instrumento"],
                    "Prazo":c["prazo"],"Acompanhamento":core.prazo_status(c,hoje),"Evidências":len(c["evidencias"])}
-                  for c in selecionados],use_container_width=True,hide_index=True)
+                  for c in selecionados],width="stretch",hide_index=True)
     if not selecionados:
         return
     mapa={c["id"]:c for c in selecionados}

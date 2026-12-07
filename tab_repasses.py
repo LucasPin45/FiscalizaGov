@@ -51,7 +51,7 @@ def _barras(df, y, x, texto, altura, titulo_x, cor=COR, cor_campo=None, tooltip=
         y=alt.Y(f"{y}:N", sort=alt.EncodingSortField(x, order="descending"), title=None, axis=alt.Axis(labelLimit=330)),
         x=alt.X(f"{x}:Q", title=titulo_x), tooltip=tooltip or [y, texto])
     st.altair_chart((base.mark_bar().encode(color=enc_cor) + base.mark_text(align="left", dx=4).encode(text=f"{texto}:N"))
-                    .properties(height=altura), use_container_width=True)
+                    .properties(height=altura), width="stretch")
 
 
 def _card(r) -> str:
@@ -183,7 +183,7 @@ def render() -> None:
                 show[c] = show[c].map(_pct)
             for c in ("Em andamento", "Vigência vencida", "Obras", "Atenção alta"):
                 show[c] = show[c].map(ui.fmt_num)
-            st.dataframe(show, use_container_width=True, hide_index=True)
+            st.dataframe(show, width="stretch", hide_index=True)
             ui.botoes_download(tab, "fiscalizagov_repasses_uf", "rp_dl2")
 
     # ------------------------------------------------------------------ alertas

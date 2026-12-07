@@ -12,7 +12,8 @@ RAIZ = os.path.join(os.path.dirname(__file__), "..")
 
 
 def rotulos_das_abas():
-    src = open(os.path.join(RAIZ, "fiscalizagov.py"), encoding="utf-8").read()
+    with open(os.path.join(RAIZ, "fiscalizagov.py"), encoding="utf-8") as f:
+        src = f.read()
     bloco = src.split("st.tabs([", 1)[1].split("])", 1)[0]
     return re.findall(r'"([^"]+)"', bloco)
 
@@ -67,7 +68,8 @@ class TestApresentacao(unittest.TestCase):
         self.assertIn("Onde olhar primeiro", apresentacao.card_como_ler())
 
     def test_tema_verde_no_config(self):
-        cfg = open(os.path.join(RAIZ, ".streamlit", "config.toml"), encoding="utf-8").read()
+        with open(os.path.join(RAIZ, ".streamlit", "config.toml"), encoding="utf-8") as f:
+            cfg = f.read()
         self.assertIn('primaryColor = "#1b8a5a"', cfg)
 
 

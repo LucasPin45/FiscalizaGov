@@ -15,8 +15,6 @@ BR = ZoneInfo("America/Sao_Paulo")
 MAX_FEED = 3 * 1024 * 1024
 # Candidatos documentados; o diagnóstico verifica se cada endereço entrega RSS/Atom.
 FONTES = [
-    ("MPF — investigação", "MPF", "mpf.mp.br", "https://www.mpf.mp.br/search_rss?Subject=Investiga%C3%A7%C3%A3o&sort_on=Date&sort_order=reverse"),
-    ("MPF — ação civil pública", "MPF", "mpf.mp.br", "https://www.mpf.mp.br/search_rss?Subject=A%C3%A7%C3%A3o+Civil+P%C3%BAblica&sort_on=Date&sort_order=reverse"),
     ("Agência Brasil — política", "Imprensa pública", "ebc.com.br", "https://agenciabrasil.ebc.com.br/rss/politica/feed.xml"),
     ("Agência Brasil — economia", "Imprensa pública", "ebc.com.br", "https://agenciabrasil.ebc.com.br/rss/economia/feed.xml"),
     ("G1 — política", "Imprensa", "globo.com", "https://g1.globo.com/rss/g1/politica/"),
@@ -24,6 +22,10 @@ FONTES = [
     ("CNN Brasil", "Imprensa", "cnnbrasil.com.br", "https://admin.cnnbrasil.com.br/feed/"),
     ("Gazeta do Povo", "Imprensa", "gazetadopovo.com.br", "https://www.gazetadopovo.com.br/feed/rss/ultimas-noticias.xml"),
 ]
+
+
+# O portal do MPF foi refeito e os RSS antigos retornam HTTP 500/404 (conferido em 04/12/2026): fonte suspensa.
+AVISO_MPF = "MPF: cobertura suspensa (RSS do portal indisponível); comunicados do MPF não entram no clipping."
 
 
 class ErroNoticias(RuntimeError):
@@ -48,7 +50,22 @@ def normalizar(texto):
     return unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode().lower()
 
 
+def _desembrulhar_redirecionador(url):
+    """Folha entrega redir.folha.com.br/redir/...*https://www1.folha.uol.com.br/...; usa o endereço final, que passa
+    pela mesma checagem de domínio. Qualquer outro link segue intacto."""
+    try:
+        p = urlsplit(url.strip())
+    except ValueError:
+        return url
+    if p.hostname == "redir.folha.com.br" and "/*" in p.path:
+        alvo = url.strip().split("/*", 1)[1]
+        if alvo.startswith(("https://", "http://")):
+            return alvo
+    return url
+
+
 def link_original(url, dominio):
+    url = _desembrulhar_redirecionador(url)
     try:
         p = urlsplit(url.strip())
         host = p.hostname or ""
@@ -64,6 +81,10 @@ def link_original(url, dominio):
 def data_publicacao(valor):
     try:
         d = parsedate_to_datetime(valor)
+        # "-0000" é fuso desconhecido na RFC 2822, mas o G1 o usa para UTC (conferido contra a Folha, com -0300).
+        # Só esse sufixo explícito é aceito; datas sem nenhum fuso continuam descartadas.
+        if d is not None and d.tzinfo is None and valor.strip().endswith("-0000"):
+            d = d.replace(tzinfo=dt.timezone.utc)
     except (TypeError, ValueError, OverflowError):
         try:
             d = dt.datetime.fromisoformat(valor.replace("Z","+00:00"))
