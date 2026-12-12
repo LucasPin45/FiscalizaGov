@@ -2,17 +2,17 @@
  "ano": 2026,
  "gasto": {
   "amortizacao_liquidada": 1856635386177.4797,
-  "asof": "2026-12-03",
-  "asof_ms": 1796266800000,
+  "asof": "2026-12-11",
+  "asof_ms": 1796958000000,
   "gasto_empenhado": 3780849359132.8105,
   "gasto_liquidado": 3278514814042.7104,
   "juros_liquidado": 528937828491.82007,
-  "juros_por_segundo": 18220.13573673873,
-  "ritmo": 63756.559837829875,
-  "ritmo_ano": 112933.84913892714,
-  "ritmo_base": "últimos 20 dias"
+  "juros_por_segundo": 17796.41164983783,
+  "ritmo": 45540.399884164195,
+  "ritmo_ano": 110307.48055430093,
+  "ritmo_base": "últimos 28 dias"
  },
- "gerado_em": "11/12/2026 03:00",
+ "gerado_em": "12/12/2026 02:59",
  "inicio_ano_ms": 1767236400000,
  "receita": {
   "arrecadacao": 3087570199048.46,
