@@ -1,28 +1,28 @@
 {
  "ano": 2026,
  "gasto": {
-  "amortizacao_liquidada": 1856635386177.4797,
-  "asof": "2026-12-11",
-  "asof_ms": 1796958000000,
-  "gasto_empenhado": 3780849359132.8105,
-  "gasto_liquidado": 3278514814042.7104,
-  "juros_liquidado": 528937828491.82007,
-  "juros_por_segundo": 17796.41164983783,
-  "ritmo": 45540.399884164195,
-  "ritmo_ano": 110307.48055430093,
-  "ritmo_base": "últimos 28 dias"
+  "amortizacao_liquidada": 1856954440312.31,
+  "asof": "2026-12-12",
+  "asof_ms": 1797044400000,
+  "gasto_empenhado": 3787600576402.9707,
+  "gasto_liquidado": 3303048317810.15,
+  "juros_liquidado": 529226065591.4301,
+  "juros_por_segundo": 17754.497637930424,
+  "ritmo": 53761.509884741965,
+  "ritmo_ano": 110810.79971182736,
+  "ritmo_base": "últimos 29 dias"
  },
- "gerado_em": "12/12/2026 02:59",
+ "gerado_em": "13/12/2026 01:45",
  "inicio_ano_ms": 1767236400000,
  "receita": {
-  "arrecadacao": 3087570199048.46,
-  "asof": "2026-12-01",
-  "asof_ms": 1796094000000,
-  "credito": 2287735975834.05,
-  "mesmo_periodo_ano_anterior": 2896410318515.96,
-  "refinanciamento": 1530110493211.78,
-  "ritmo": 64753.53188408178,
-  "ritmo_ano": 106993.3119541632,
+  "arrecadacao": 3088139348861.2803,
+  "asof": "2026-12-02",
+  "asof_ms": 1796180400000,
+  "credito": 2288295346659.54,
+  "mesmo_periodo_ano_anterior": 2898134886764.31,
+  "refinanciamento": 1530667929886.82,
+  "ritmo": 64965.89812005015,
+  "ritmo_ano": 106693.59276054727,
   "ritmo_base": "últimos 30 dias"
  }
 }
