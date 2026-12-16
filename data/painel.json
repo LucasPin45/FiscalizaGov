@@ -12,17 +12,17 @@
   "ritmo_ano": 110172.12075095228,
   "ritmo_base": "últimos 27 dias"
  },
- "gerado_em": "16/12/2026 03:01",
+ "gerado_em": "16/12/2026 18:17",
  "inicio_ano_ms": 1767236400000,
  "receita": {
-  "arrecadacao": 3206146354949.6396,
-  "asof": "2026-12-10",
-  "asof_ms": 1796871600000,
-  "credito": 2337412688796.42,
-  "mesmo_periodo_ano_anterior": 2906931404101.1,
-  "refinanciamento": 1533522386577.41,
-  "ritmo": 108484.67313039351,
-  "ritmo_ano": 108187.10030469306,
+  "arrecadacao": 3211711481142.41,
+  "asof": "2026-12-11",
+  "asof_ms": 1796958000000,
+  "credito": 2338060987880.66,
+  "mesmo_periodo_ano_anterior": 2958312415467.08,
+  "refinanciamento": 1533875117408.5,
+  "ritmo": 97437.39599175926,
+  "ritmo_ano": 108059.84473051284,
   "ritmo_base": "últimos 30 dias"
  }
 }
