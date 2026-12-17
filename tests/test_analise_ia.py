@@ -57,5 +57,42 @@ class TestIA(unittest.TestCase):
             analise_ia.responder("teste","registro",chave="fake",session=sess)
         self.assertTrue(ctx.exception.global_)
 
+    def _resp(self, status, texto="", saida=0, motivo=None):
+        r = Mock(status_code=200)
+        p = {"status": status, "usage": {"input_tokens": 10, "output_tokens": saida},
+             "output": [{"type": "message", "content": [{"type": "output_text", "text": texto}]}] if texto else []}
+        if motivo:
+            p["incomplete_details"] = {"reason": motivo}
+        r.json.return_value = p
+        return r
+
+    def test_resposta_cortada_repete_uma_vez_com_teto_maior(self):
+        sess = Mock()
+        sess.post.side_effect = [self._resp("incomplete", saida=1200, motivo="max_output_tokens"),
+                                 self._resp("completed", "ANALISE", saida=1500)]
+        texto, uso = analise_ia.analisar({"Título": "x"}, chave="fake", session=sess)
+        self.assertEqual(texto, "ANALISE")
+        self.assertEqual(sess.post.call_count, 2)
+        self.assertEqual(sess.post.call_args_list[0].kwargs["json"]["max_output_tokens"], analise_ia.MAX_SAIDA)
+        self.assertEqual(sess.post.call_args_list[1].kwargs["json"]["max_output_tokens"], analise_ia.MAX_SAIDA_REPETICAO)
+        self.assertEqual(uso["output_tokens"], 2700)  # uso da tentativa cortada também é contado
+
+    def test_cortada_duas_vezes_falha_com_uso_somado(self):
+        sess = Mock()
+        sess.post.side_effect = [self._resp("incomplete", saida=1200, motivo="max_output_tokens"),
+                                 self._resp("incomplete", saida=2400, motivo="max_output_tokens")]
+        with self.assertRaises(analise_ia.ErroIA) as c:
+            analise_ia.analisar({"Título": "x"}, chave="fake", session=sess)
+        self.assertEqual(sess.post.call_count, 2)
+        self.assertEqual(c.exception.uso["output_tokens"], 3600)
+
+    def test_filtro_de_conteudo_nao_repete(self):
+        sess = Mock()
+        sess.post.return_value = self._resp("incomplete", saida=5, motivo="content_filter")
+        with self.assertRaises(analise_ia.ErroIA):
+            analise_ia.analisar({"Título": "x"}, chave="fake", session=sess)
+        self.assertEqual(sess.post.call_count, 1)
+
+
 if __name__ == "__main__":
     unittest.main()

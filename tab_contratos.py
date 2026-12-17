@@ -170,7 +170,7 @@ def _evidencias(data: dt.date) -> None:
         vis = g.head(30).rename(columns={"Score_max": "Maior score", "Atencao": "Com atenção", "Orgaos": "Órgãos"}).copy()
         vis["Valor"] = vis["Valor"].map(pncp.fmt_brl)
         vis["Sanção vigente"] = vis["Sanção vigente"].map({True: "Sim", False: "—"})
-        st.dataframe(vis, use_container_width=True, hide_index=True)
+        st.dataframe(vis, width="stretch", hide_index=True)
         opcoes = [f'{r.Fornecedor} ({r.Documento})' for r in g.head(30).itertuples()]
         if opcoes:
             sel = st.selectbox("Abrir as evidências de um fornecedor", opcoes, key="pn_ev_forn")
@@ -193,7 +193,7 @@ def _evidencias(data: dt.date) -> None:
             columns={"contratos": "Contratos", "dispensas": "Dispensas"})
         tab["Valor sob atenção"] = tab["Valor sob atenção"].map(pncp.fmt_brl)
         st.dataframe(tab[["Órgão", "Contratos", "Dispensas", "Itens com atenção", "Valor sob atenção"]],
-                     use_container_width=True, hide_index=True)
+                     width="stretch", hide_index=True)
 
     st.markdown("#### 🚩 Os registros mais graves do dia")
     graves = pd.concat([

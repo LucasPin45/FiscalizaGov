@@ -54,7 +54,7 @@ def _barras(df: pd.DataFrame, y: str, x: str, texto: str, altura: int, titulo_x:
     camadas = base.mark_bar(color=cor) + base.mark_text(align="left", dx=4).encode(text=f"{texto}:N")
     if regra is not None:
         camadas = camadas + alt.Chart(pd.DataFrame({"r": [regra]})).mark_rule(color="#b7791f", strokeDash=[5, 4], size=2).encode(x="r:Q")
-    st.altair_chart(camadas.properties(height=altura), use_container_width=True)
+    st.altair_chart(camadas.properties(height=altura), width="stretch")
 
 
 # ------------------------------------------------------------
@@ -219,7 +219,7 @@ def _execucao(df: pd.DataFrame, ano: int, incluir: bool) -> None:
     for c in ("% empenhado", "% liquidado"):
         tab[c] = tab[c].map(_pct)
     tab["Distância do ritmo (p.p.)"] = r["Distância do ritmo (p.p.)"].map(lambda v: f"{v:+.1f}".replace(".", ","))
-    st.dataframe(tab, use_container_width=True, hide_index=True)
+    st.dataframe(tab, width="stretch", hide_index=True)
     ui.botoes_download(r, f"fiscalizagov_execucao_{ano}", "oc_dl2")
 
     with st.expander("⚠️ Como ler este ranking (importante)"):

@@ -43,7 +43,7 @@ def previa_controle(linhas):
                  column_config={"Fonte oficial":st.column_config.LinkColumn("Fonte oficial",display_text="Abrir"),
                                 "Sumário (trecho)":st.column_config.TextColumn("Sumário (trecho)",width="large"),
                                 "Decisão (trecho)":st.column_config.TextColumn("Decisão (trecho)",width="large")},
-                 hide_index=True, use_container_width=True)
+                 hide_index=True, width="stretch")
     mapa = {core.identificador(x):x for x in filtrados}
     escolhido = st.selectbox("Ler conteúdo do documento",list(mapa),format_func=lambda k:mapa[k].get("Título") or mapa[k].get("ID controle",""),key=PREFIX+"prev_doc")
     item = mapa[escolhido]

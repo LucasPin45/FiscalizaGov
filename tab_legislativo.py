@@ -41,7 +41,7 @@ def render():
     st.caption(f"{len(rows)} registros retornados no recorte; consulta por palavra-chave não é exaustiva.")
     if not rows:
         return
-    st.dataframe([{"Proposição":api.referencia(x),"Ementa":x["ementa"],"ID":x["id"]} for x in rows],hide_index=True,use_container_width=True)
+    st.dataframe([{"Proposição":api.referencia(x),"Ementa":x["ementa"],"ID":x["id"]} for x in rows],hide_index=True,width="stretch")
     mapa={x["id"]:x for x in rows}
     i=st.selectbox("Proposição para consultar",list(mapa),format_func=lambda k:api.referencia(mapa[k]),key="fg_leg_id")
     x=mapa[i]
@@ -69,9 +69,9 @@ def render():
     if api.url_oficial(d.get("urlInteiroTeor")):
         st.link_button("Inteiro teor disponível na API",d["urlInteiroTeor"])
     st.markdown("#### Autores informados pela Câmara")
-    st.dataframe([{"Nome":z.get("nome"),"Tipo":z.get("tipo"),"Ordem de assinatura":z.get("ordemAssinatura"),"Proponente":z.get("proponente")} for z in a],hide_index=True,use_container_width=True)
+    st.dataframe([{"Nome":z.get("nome"),"Tipo":z.get("tipo"),"Ordem de assinatura":z.get("ordemAssinatura"),"Proponente":z.get("proponente")} for z in a],hide_index=True,width="stretch")
     st.markdown("#### Tramitações retornadas")
-    st.dataframe([{"Data":z.get("dataHora"),"Órgão":z.get("siglaOrgao"),"Descrição":z.get("descricaoTramitacao"),"Despacho":z.get("despacho")} for z in t],hide_index=True,use_container_width=True)
+    st.dataframe([{"Data":z.get("dataHora"),"Órgão":z.get("siglaOrgao"),"Descrição":z.get("descricaoTramitacao"),"Despacho":z.get("despacho")} for z in t],hide_index=True,width="stretch")
     for n,z in enumerate(t):
         if api.url_oficial(z.get("url")):
             st.link_button(f"Documento de tramitação {n+1}",z["url"])

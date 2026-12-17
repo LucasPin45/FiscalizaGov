@@ -59,7 +59,7 @@ if not st.session_state.autenticado:
 
     with st.form("login_form"):
         senha = st.text_input("🔒 Senha", type="password", placeholder="Digite a senha de acesso")
-        entrar = st.form_submit_button("🚀 Entrar", use_container_width=True)
+        entrar = st.form_submit_button("🚀 Entrar", width="stretch")
 
     if entrar:
         try:
@@ -147,7 +147,7 @@ st.markdown(ui.hero(
 c_info, c_btn = st.columns([6, 1])
 c_info.caption("Fontes oficiais: Portal da Transparência e CGU, PNCP, Imprensa Nacional (Diário Oficial) · "
                f"horário de Brasília: {dou.agora_brasilia_str()}")
-if c_btn.button("🔄 Atualizar tudo", use_container_width=True, help="Limpa o cache e busca de novo (DOU, PNCP, orçamento…)"):
+if c_btn.button("🔄 Atualizar tudo", width="stretch", help="Limpa o cache e busca de novo (DOU, PNCP, orçamento…)"):
     st.cache_data.clear()
     st.rerun()
 
@@ -374,7 +374,7 @@ with aba_orgaos:
             st.bar_chart(dou_rank["Tipo"].replace("", "(sem tipo)").value_counts().head(12), horizontal=True, color="#1b8a5a")
         st.markdown("**Todos os órgãos**")
         st.dataframe(por_org.rename(columns={"ScoreMax": "Maior score", "Alta": "Atos de relevância alta"}),
-                     use_container_width=True)
+                     width="stretch")
 
 # ------------------------------------------------------------
 # CARGOS E NOMEAÇÕES (atos de pessoal do DOU)
