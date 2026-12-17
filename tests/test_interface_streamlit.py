@@ -94,3 +94,16 @@ class TestInterface(unittest.TestCase):
             at.radio(key="fg_ci_prev_fonte").set_value("CGU").run()
             self.assertEqual(len(at.exception),0)
             self.assertTrue(any("apenas dados de identificação" in x.value for x in at.warning))
+
+    def test_triagem_filtra_tema_sem_inferir_dano(self):
+        t={"fonte":"TCU","ID controle":"a","Título":"Acórdão A","Link":"https://www.tcu.gov.br/","Decisão (trecho)":"Não houve superfaturamento."}
+        outro={"fonte":"TCU","ID controle":"b","Título":"Acórdão B","Link":"https://www.tcu.gov.br/","Decisão (trecho)":"Determinar providências."}
+        script="import pandas as pd\nimport tab_inteligencia\nimport dou\ntab_inteligencia.render(pd.DataFrame(columns=dou.COLUNAS),[],[])"
+        with patch("controle.coletar_tcu_preferencial",return_value=([t,outro],[],"TCU simulado")),patch("controle.coletar_cgu",return_value=([],[],"CGU simulado")):
+            at=AppTest.from_string(script,default_timeout=30)
+            at.run()
+            at.button(key="fg_ci_controle").click().run()
+            at.selectbox(key="fg_ci_prev_tema").set_value("Sobrepreço e superfaturamento").run()
+            self.assertEqual(len(at.exception),0,[str(e.value) for e in at.exception])
+            self.assertEqual(len(at.selectbox(key="fg_ci_prev_doc").options),1)
+            self.assertTrue(any("Não houve superfaturamento" in x.value for x in at.text))
