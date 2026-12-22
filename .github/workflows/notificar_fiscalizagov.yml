@@ -2,8 +2,9 @@ name: FiscalizaGov - Notificar (DOU)
 
 on:
   schedule:
-    # 08:00 Brasília = 11:00 UTC (Brasil sem horário de verão)
-    - cron: "0 11 * * 1-6"
+    # 07:17 Brasília = 10:17 UTC (Brasil sem horário de verão). Minuto fora do "cheio" de propósito: o GitHub atrasa
+    # em horas os agendamentos de minuto 0 (runs de dez/2026 saíram entre 12:39 e 17:00 em Brasília).
+    - cron: "17 10 * * 1-6"
   workflow_dispatch:
     inputs:
       data:
