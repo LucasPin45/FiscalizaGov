@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: notificar-fiscalizagov
+  group: inlabs-dou  # notificador e radar usam a mesma conta INLABS; não rodam ao mesmo tempo
   cancel-in-progress: false
 
 jobs:
