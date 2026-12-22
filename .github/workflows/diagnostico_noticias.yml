@@ -7,6 +7,11 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+
+concurrency:
+  group: diagnostico-noticias
+  cancel-in-progress: false
+
 jobs:
   feeds:
     runs-on: ubuntu-latest
@@ -16,5 +21,5 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pip install requests tzdata
+      - run: pip install -c requirements.txt requests tzdata
       - run: python noticias.py

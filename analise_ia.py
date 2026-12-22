@@ -7,6 +7,7 @@ import requests
 MODELO = "gpt-6-luna"
 URL = "https://api.openai.com/v1/responses"
 MAX_SAIDA = 1200
+MAX_SAIDA_REPETICAO = 2400  # teto usado apenas na segunda tentativa, quando a primeira resposta saiu cortada
 MAX_ENTRADA = 6000
 
 INSTRUCOES = """Você é analista técnico de controle externo e fiscalização parlamentar brasileira.
@@ -32,9 +33,10 @@ Minutas são preliminares, exigem revisão jurídica e confirmação das fontes 
 """
 
 class ErroIA(RuntimeError):
-    def __init__(self, mensagem, *, global_=False, uso=None):
+    def __init__(self, mensagem, *, global_=False, uso=None, cortada=False):
         super().__init__(mensagem)
         self.global_ = global_
+        self.cortada = cortada  # True quando a resposta parou no limite de tokens de saída
         self.uso = uso or {"input_tokens": 0, "output_tokens": 0}
 
 
@@ -51,7 +53,7 @@ def responder(instrucoes, entrada, *, chave=None, max_saida=MAX_SAIDA, session=N
     chave = chave or os.getenv("OPENAI_API_KEY", "")
     if not chave:
         raise ErroIA("OPENAI_API_KEY ausente", global_=True)
-    if len(entrada) > MAX_ENTRADA or not 16 <= max_saida <= MAX_SAIDA:
+    if len(entrada) > MAX_ENTRADA or not 16 <= max_saida <= MAX_SAIDA_REPETICAO:
         raise ErroIA("Limite de entrada/saída excedido")
     sess = session or requests
     try:
@@ -75,7 +77,7 @@ def responder(instrucoes, entrada, *, chave=None, max_saida=MAX_SAIDA, session=N
             detalhes = payload.get("incomplete_details") or {}
             motivo = detalhes.get("reason") if isinstance(detalhes, dict) else None
             motivo = motivo if motivo in ("max_output_tokens","content_filter") else "não informado"
-            raise ErroIA("Resposta não concluída: " + motivo, uso=uso)
+            raise ErroIA("Resposta não concluída: " + motivo, uso=uso, cortada=motivo == "max_output_tokens")
         partes = [p["text"] for item in payload.get("output", [])
                   if item.get("type") == "message"
                   for p in item.get("content", [])
@@ -89,7 +91,22 @@ def responder(instrucoes, entrada, *, chave=None, max_saida=MAX_SAIDA, session=N
 
 def analisar(registro, **kwargs):
     dados = json.dumps(registro, ensure_ascii=False, allow_nan=False)
-    return responder(INSTRUCOES, dados, **kwargs)
+    try:
+        return responder(INSTRUCOES, dados, **kwargs)
+    except ErroIA as e:
+        # Resposta cortada pelo limite de saída: uma única nova tentativa com teto maior, somando o uso informado.
+        if not e.cortada or kwargs.get("max_saida", MAX_SAIDA) >= MAX_SAIDA_REPETICAO:
+            raise
+        kwargs["max_saida"] = MAX_SAIDA_REPETICAO
+        try:
+            texto, uso = responder(INSTRUCOES, dados, **kwargs)
+        except ErroIA as e2:
+            for k in ("input_tokens", "output_tokens"):
+                e2.uso[k] += e.uso[k]
+            raise
+        for k in ("input_tokens", "output_tokens"):
+            uso[k] += e.uso[k]
+        return texto, uso
 
 def testar_conexao(**kwargs):
     texto, uso = responder("Responda apenas OK.", "Teste sintético de conectividade.",

@@ -199,6 +199,13 @@ def atualizar_historico(p: dict, pasta: str = "", max_linhas: int = 800) -> pd.D
                           "gerado_em": p.get("gerado_em", "")}])
     h = ler_historico(pasta)
     h = h[h["asof"] != g["asof"]]
+    # Fonte parada: data do arquivo avancou, mas os valores sao identicos ao ponto anterior. Gravar essa copia
+    # inflaria o intervalo e derrubaria o ritmo recente; o ponto mais antigo continua valendo.
+    if not h.empty:
+        ant = h.sort_values("asof_ms").iloc[-1]
+        if ant["asof_ms"] < g["asof_ms"] and all(
+                float(ant[c]) == float(nova.iloc[0][c]) for c in ("gasto_liquidado", "gasto_empenhado", "juros_liquidado")):
+            return h.reset_index(drop=True)
     h = pd.concat([h, nova], ignore_index=True).sort_values("asof_ms").tail(max_linhas).reset_index(drop=True)
     os.makedirs(pasta, exist_ok=True)
     h.to_csv(os.path.join(pasta, "painel_historico.csv"), index=False)

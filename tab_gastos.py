@@ -87,7 +87,7 @@ def _barras(df: pd.DataFrame, rotulo: str, valor: str, titulo_x: str, altura: in
     )
     barras = base.mark_bar(color=cor)
     texto = base.mark_text(align="left", dx=4).encode(text="Valor:N")
-    st.altair_chart((barras + texto).properties(height=altura), use_container_width=True)
+    st.altair_chart((barras + texto).properties(height=altura), width="stretch")
 
 
 def _tabela(df: pd.DataFrame, colunas_valor: list) -> pd.DataFrame:
@@ -208,7 +208,7 @@ def render() -> None:
             yOffset="Ano:N", x=alt.X("bi:Q", title="R$ bilhões"),
             color=alt.Color("Ano:N", scale=alt.Scale(range=[COR, COR_ANT])),
             tooltip=["Órgão superior:N", "Ano:N", "Valor:N"]).properties(height=44 * len(top10) + 40)
-        st.altair_chart(ch, use_container_width=True)
+        st.altair_chart(ch, width="stretch")
 
     st.markdown("#### ⏳ Comprometido e ainda não pago")
     st.caption("Empenhado menos pago: dinheiro que o órgão já se comprometeu a gastar e ainda não pagou "
@@ -221,7 +221,7 @@ def render() -> None:
     escolhido = st.selectbox("Órgão superior", sup["Órgão superior"].tolist(), key="gs_sel")
     det = gastos.ranking_orgaos(base[base["Órgão superior"] == escolhido], metrica)
     cols = ["Órgão", "Empenhado", "Liquidado", "Pago", "% do total", "% pago do empenhado"]
-    st.dataframe(_tabela(det[cols], ["Empenhado", "Liquidado", "Pago"]), use_container_width=True, hide_index=True)
+    st.dataframe(_tabela(det[cols], ["Empenhado", "Liquidado", "Pago"]), width="stretch", hide_index=True)
 
     with st.expander("📥 Baixar tabelas completas"):
         ui.botoes_download(org.drop(columns=["Cód. superior", "Cód. órgão"]), f"fiscalizagov_gastos_{ano}", "gs_dl")

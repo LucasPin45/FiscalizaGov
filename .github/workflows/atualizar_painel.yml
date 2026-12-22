@@ -25,7 +25,7 @@ jobs:
           python-version: "3.11"
           cache: pip
 
-      - run: pip install requests pandas tzdata
+      - run: pip install -c requirements.txt requests pandas tzdata
 
       - name: Calcular arrecadação e gasto do ano
         run: python scripts/atualizar_painel.py
