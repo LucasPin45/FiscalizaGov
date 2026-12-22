@@ -94,5 +94,16 @@ class TestIA(unittest.TestCase):
         self.assertEqual(sess.post.call_count, 1)
 
 
+    def test_codigo_saida_so_falha_quando_exige_acao(self):
+        self.assertEqual(radar_ia.codigo_saida([]), 0)
+        # fontes isoladas, notícias e histórico: cobertura parcial, job verde
+        self.assertEqual(radar_ia.codigo_saida(["PNCP contratos: coleta parcial/indisponível",
+                                                "G1 — política: HTTP 500", "OpenAI: análise incompleta"]), 0)
+        todas = ["DOU: x", "PNCP contratos: x", "PNCP contratações diretas: x", "TCU: x", "CGU: x"]
+        self.assertEqual(radar_ia.codigo_saida(todas), 1)          # nada confiável coletado
+        self.assertEqual(radar_ia.codigo_saida(todas[:-1]), 0)      # CGU ainda respondeu
+        self.assertEqual(radar_ia.codigo_saida([], ia_global=True), 1)   # chave/cota/limite da IA
+
+
 if __name__ == "__main__":
     unittest.main()
