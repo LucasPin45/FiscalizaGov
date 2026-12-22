@@ -6,6 +6,7 @@ from html.parser import HTMLParser
 import io
 import os
 import re
+import time
 import zipfile
 import xml.etree.ElementTree as ET
 from urllib.parse import urlparse, parse_qs
@@ -103,18 +104,25 @@ class Cliente:
         self.session = session or requests.Session()
         self.listagens = {}
 
-    def login(self):
+    def login(self, tentativas=3, espera=3.0):
+        """Login com novas tentativas: o INLABS recusa ou fica sem cookie de forma intermitente (visto nos runs de dez/2026)."""
         if not self.email or not self.senha:
             raise ErroInlabs("Credenciais INLABS ausentes")
-        try:
-            r = self.session.post(BASE + "/logar.php",
-                                  data={"email": self.email, "password": self.senha},
-                                  headers={"Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"},
-                                  timeout=30, allow_redirects=False)
-            if r.status_code not in (200, 302, 303) or not self.session.cookies.get("inlabs_session_cookie"):
-                raise ErroInlabs(f"Login INLABS recusado (HTTP {r.status_code} ou sem cookie)")
-        except requests.RequestException:
-            raise ErroInlabs("Falha de rede no login INLABS") from None
+        ultimo = "Login INLABS recusado"
+        for i in range(max(1, tentativas)):
+            if i:
+                time.sleep(espera * i)
+            try:
+                r = self.session.post(BASE + "/logar.php",
+                                      data={"email": self.email, "password": self.senha},
+                                      headers={"Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"},
+                                      timeout=30, allow_redirects=False)
+                if r.status_code in (200, 302, 303) and self.session.cookies.get("inlabs_session_cookie"):
+                    return
+                ultimo = f"Login INLABS recusado (HTTP {r.status_code} ou sem cookie)"
+            except requests.RequestException:
+                ultimo = "Falha de rede no login INLABS"
+        raise ErroInlabs(ultimo)
 
     def arquivos(self, data):
         dia = data.isoformat()
@@ -144,18 +152,24 @@ class Cliente:
                 nomes = None
             if nomes is not None and nome not in nomes:
                 raise ArquivoAusente("Edição extra não consta na listagem XML consultada")
-        try:
-            with self.session.get(BASE + "/index.php",
-                                  params={"p": dia, "dl": f"{dia}-{secao.upper()}.zip"},
-                                  headers={"origem": "736372697074"},
-                                  timeout=45, stream=True, allow_redirects=False) as r:
-                if r.status_code != 200:
-                    raise ErroInlabs(f"Download INLABS HTTP {r.status_code}")
-                buf = bytearray()
-                for bloco in r.iter_content(65536):
-                    buf.extend(bloco)
-                    if len(buf) > MAX_ZIP:
-                        raise ErroInlabs("ZIP excede limite")
-            return ler_zip(bytes(buf), data, secao)
-        except requests.RequestException:
-            raise ErroInlabs("Falha de rede no download INLABS") from None
+        relogou = False
+        while True:
+            try:
+                with self.session.get(BASE + "/index.php",
+                                      params={"p": dia, "dl": f"{dia}-{secao.upper()}.zip"},
+                                      headers={"origem": "736372697074"},
+                                      timeout=45, stream=True, allow_redirects=False) as r:
+                    if r.status_code in (301, 302, 303, 401, 403) and not relogou:
+                        relogou = True   # sessão perdida (redirecionamento ao login): entra de novo uma vez
+                    elif r.status_code != 200:
+                        raise ErroInlabs(f"Download INLABS HTTP {r.status_code}")
+                    else:
+                        buf = bytearray()
+                        for bloco in r.iter_content(65536):
+                            buf.extend(bloco)
+                            if len(buf) > MAX_ZIP:
+                                raise ErroInlabs("ZIP excede limite")
+                        return ler_zip(bytes(buf), data, secao)
+            except requests.RequestException:
+                raise ErroInlabs("Falha de rede no download INLABS") from None
+            self.login(tentativas=2, espera=2.0)

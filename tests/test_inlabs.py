@@ -46,5 +46,62 @@ class TestInlabs(unittest.TestCase):
                 self.assertEqual(erros, [])
                 portal.assert_not_called()
 
+class _Resp:
+    def __init__(self, status=200, corpo=b"", cookies=None):
+        self.status_code = status
+        self._corpo = corpo
+    def iter_content(self, n):
+        yield self._corpo
+    def __enter__(self):
+        return self
+    def __exit__(self, *a):
+        return False
+
+
+class _Sessao:
+    """Sessão falsa: respostas de login e de download em fila."""
+    def __init__(self, logins, downloads):
+        self.logins, self.downloads = list(logins), list(downloads)
+        self.cookies = {}
+        self.n_login = 0
+    def post(self, *a, **k):
+        self.n_login += 1
+        status, cookie = self.logins.pop(0)
+        if cookie:
+            self.cookies["inlabs_session_cookie"] = "x"
+        else:
+            self.cookies.pop("inlabs_session_cookie", None)
+        return _Resp(status)
+    def get(self, *a, **k):
+        return self.downloads.pop(0)
+
+
+class TestResiliencia(unittest.TestCase):
+    def test_login_repete_ate_conseguir(self):
+        s = _Sessao([(200, False), (200, False), (302, True)], [])
+        with patch("inlabs.time.sleep"):
+            inlabs.Cliente("a", "b", session=s).login()
+        self.assertEqual(s.n_login, 3)
+
+    def test_login_esgota_tentativas(self):
+        s = _Sessao([(200, False)] * 3, [])
+        with patch("inlabs.time.sleep"), self.assertRaisesRegex(inlabs.ErroInlabs, "recusado"):
+            inlabs.Cliente("a", "b", session=s).login()
+        self.assertEqual(s.n_login, 3)
+
+    def test_download_302_faz_novo_login_e_conclui(self):
+        s = _Sessao([(302, True)], [_Resp(302), _Resp(200, pacote(XML))])
+        with patch("inlabs.time.sleep"):
+            r = inlabs.Cliente("a", "b", session=s).baixar(DATA, "do1")
+        self.assertEqual(r[0]["ID matéria"], "123")
+        self.assertEqual(s.n_login, 1)
+
+    def test_download_302_duas_vezes_falha_sem_laco(self):
+        s = _Sessao([(302, True)], [_Resp(302), _Resp(302)])
+        with patch("inlabs.time.sleep"), self.assertRaisesRegex(inlabs.ErroInlabs, "HTTP 302"):
+            inlabs.Cliente("a", "b", session=s).baixar(DATA, "do1")
+        self.assertEqual(s.n_login, 1)
+
+
 if __name__ == "__main__":
     unittest.main()
