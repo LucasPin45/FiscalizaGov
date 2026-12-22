@@ -93,6 +93,21 @@ def enviar(texto, token, chat):
     except (requests.RequestException, ValueError):
         raise RuntimeError("Falha no envio Telegram") from None
 
+FONTES_PRINCIPAIS = ("DOU", "PNCP contratos", "PNCP contratações diretas", "TCU", "CGU")
+
+
+def codigo_saida(falhas, ia_global=False):
+    """0 = rodou (cobertura parcial já vai explícita no Telegram); 1 = problema que exige ação.
+
+    Exige ação: todas as fontes principais com falha (nada confiável foi coletado) ou IA indisponível por chave/cota/limite.
+    Falha isolada de uma fonte, de notícias ou do histórico não deixa o job vermelho.
+    """
+    if ia_global:
+        return 1
+    com_falha = {f for f in FONTES_PRINCIPAIS if any(str(x).startswith(f + ":") for x in falhas)}
+    return 1 if com_falha == set(FONTES_PRINCIPAIS) else 0
+
+
 def executar(data, data_pncp=None):
     data_pncp = data_pncp or data
     token, chat = os.getenv("TELEGRAM_BOT_TOKEN"), os.getenv("TELEGRAM_CHAT_ID")
@@ -175,7 +190,7 @@ def executar(data, data_pncp=None):
     print(f"Tentativas IA: {tentativas}; chamadas concluídas: {chamadas}; tokens informados entrada: {total_in}; saída: {total_out}")
     if falhas:
         print("Cobertura parcial: " + "; ".join(dict.fromkeys(falhas))[:1500])
-    return 1 if falhas else 0
+    return codigo_saida(falhas, ia_indisponivel)
 
 def main():
     p = argparse.ArgumentParser()
